@@ -633,7 +633,7 @@
     <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100 fade-in">
             <h3 id="confirm-title" class="font-bold text-lg text-slate-900 mb-2">확인</h3>
-            <p id="confirm-msg" class="text-sm text-slate-600 mb-6 leading-relaxed"></p>
+            <p id="confirm-msg" class="text-sm text-slate-600 mb-6 leading-relaxed whitespace-pre-line"></p>
             <div class="flex justify-end gap-2">
                 <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">취소</button>
                 <button id="confirm-ok" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700">확인</button>
@@ -1101,11 +1101,15 @@
             <!-- 검색 & 필터 목록 -->
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <h3 class="font-bold text-base text-slate-900">수록 문제 검색 (<span id="bank-filtered-count">800</span>문항)</h3>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold text-amber-800">
                             <input type="checkbox" id="bank-bookmark-only" class="w-3.5 h-3.5 accent-amber-600 rounded">
                             <span>북마크만 보기</span>
+                        </label>
+                        <label id="bank-added-only-wrap" class="hidden inline-flex items-center gap-1.5 cursor-pointer bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-lg text-xs font-bold text-violet-800">
+                            <input type="checkbox" id="bank-added-only" class="w-3.5 h-3.5 accent-violet-600 rounded">
+                            <span>추가 문항만 보기</span>
                         </label>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -1139,6 +1143,60 @@
                         <input type="text" id="bank-search" placeholder="키워드 검색..." class="w-44 sm:w-56 rounded-xl border border-slate-300 px-3 py-2 text-xs">
                     </div>
                 </div>
+                <!-- 관리자 전용: 추가 문항 선택 도구 -->
+                <div id="bank-admin-bulk-controls" class="hidden flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-extrabold text-[11px]">
+                            <i class="fa-solid fa-shield-halved"></i><span>관리자 일괄 편집</span>
+                        </span>
+                        <button id="bank-select-all-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-nurion-50 text-slate-700 hover:text-nurion-700 border border-slate-300 hover:border-nurion-300 font-bold transition-colors flex items-center gap-1.5">
+                            <i class="fa-regular fa-square-check"></i>
+                            <span id="bank-select-all-label">전체 선택</span>
+                        </button>
+                        <button id="bank-clear-selection-btn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold transition-colors flex items-center gap-1">
+                            <i class="fa-solid fa-xmark"></i>
+                            <span>선택 해제</span>
+                        </button>
+                    </div>
+                    <div class="text-[11px] font-bold text-slate-500">
+                        현재 필터 추가 문항 <span id="bank-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="bank-selected-count" class="text-nurion-600">0</span>개
+                    </div>
+                </div>
+
+                <!-- 관리자 전용: 1개 이상 선택 시 나타나는 일괄 작업 바 -->
+                <div id="bank-bulk-action-bar" class="hidden p-3.5 rounded-xl bg-amber-50 border-2 border-amber-300 shadow-xs space-y-2.5 fade-in">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-amber-950">
+                            <span class="w-6 h-6 rounded-lg bg-amber-600 text-white text-xs flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-layer-group"></i>
+                            </span>
+                            <span>선택한 <span id="bank-bulk-bar-count" class="text-amber-700 underline underline-offset-2">0</span>개 문항 일괄 작업</span>
+                            <span class="hidden sm:inline text-[11px] font-semibold text-amber-800/80">(Firestore 추가 문항 대상)</span>
+                        </div>
+                        <button id="bank-bulk-bar-clear-btn" type="button" class="text-xs font-bold text-amber-800 hover:text-amber-950 px-2 py-1 rounded-lg hover:bg-amber-100">
+                            선택 해제
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="bank-bulk-round-select" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <option value="__NO_CHANGE__">모의고사 회차: 변경 안 함</option>
+                            <option value="">회차 미지정(비우기)</option>
+                        </select>
+                        <select id="bank-bulk-year-select" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <option value="__NO_CHANGE__">출제년도: 변경 안 함</option>
+                            <option value="">출제년도 미지정(비우기)</option>
+                        </select>
+                        <button id="bank-bulk-apply-btn" type="button" class="px-4 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-check-double"></i>
+                            <span>선택 문항 일괄 변경</span>
+                        </button>
+                        <button id="bank-bulk-delete-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 sm:ml-auto">
+                            <i class="fa-solid fa-eye-slash"></i>
+                            <span>선택 문항 일괄 비활성화(삭제)</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div id="bank-list-container" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
             </div>
         </section>
@@ -11294,6 +11352,12 @@
             statusFilter: 'ALL',
             search: ''
         };
+        let bankSelectedIds = new Set();
+        let bankCurrentFilteredAddedIds = [];
+        let bankDisplayLimit = 100;
+        let adminSelectedIds = new Set();
+        let adminCurrentFilteredAddedIds = [];
+        let isBulkMutationRunning = false;
 
         // =========================================================================
         // 4. 유틸리티 & XSS 이스케이프
@@ -11381,6 +11445,15 @@
             const activeAdded = addedQuestions
                 .filter(q => !q.isDeleted)
                 .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+            const activeAddedIdSet = new Set(activeAdded.map(q => qKey(q.id)));
+            const allAddedIdSet = new Set(addedQuestions.map(q => qKey(q.id)));
+            bankSelectedIds.forEach(id => {
+                if (!activeAddedIdSet.has(id)) bankSelectedIds.delete(id);
+            });
+            adminSelectedIds.forEach(id => {
+                if (!allAddedIdSet.has(id)) adminSelectedIds.delete(id);
+            });
 
             questions = [...activeAdded, ...BUILTIN_QUESTIONS];
 
@@ -11503,6 +11576,21 @@
                 populateSelectPreservingValue(adminListSrc, combinedSourceYearOpts, 'ALL');
                 adminRenderState.sourceFilter = adminListSrc.value;
             }
+
+            // 5. 관리자 일괄 변경(회차 / 출제년도) 드롭다운 (문제 은행 & 문제 관리 공용 동기화)
+            const bulkRoundOpts =
+                `<option value="__NO_CHANGE__">모의고사 회차: 변경 안 함</option>` +
+                `<option value="">회차 미지정(비우기)</option>` +
+                roundOptsNoEmpty;
+            const bulkYearOpts =
+                `<option value="__NO_CHANGE__">출제년도: 변경 안 함</option>` +
+                `<option value="">출제년도 미지정(비우기)</option>` +
+                yearOptsNoEmpty;
+
+            populateSelectPreservingValue(document.getElementById('bank-bulk-round-select'), bulkRoundOpts, '__NO_CHANGE__');
+            populateSelectPreservingValue(document.getElementById('bank-bulk-year-select'), bulkYearOpts, '__NO_CHANGE__');
+            populateSelectPreservingValue(document.getElementById('admin-bulk-edit-round'), bulkRoundOpts, '__NO_CHANGE__');
+            populateSelectPreservingValue(document.getElementById('admin-bulk-edit-year'), bulkYearOpts, '__NO_CHANGE__');
         }
 
         function applyDynamicFilters(rawRounds, rawYears) {
@@ -11723,6 +11811,9 @@
             const navAdmin = document.getElementById('nav-admin');
             const navMembers = document.getElementById('nav-members');
             const bankAdminBtn = document.getElementById('bank-admin-shortcut-btn');
+            const bankAddedOnlyWrap = document.getElementById('bank-added-only-wrap');
+            const bankAdminBulkControls = document.getElementById('bank-admin-bulk-controls');
+            const bankBulkActionBar = document.getElementById('bank-bulk-action-bar');
             const quizFilterMgrBtn = document.getElementById('quiz-open-filter-mgr-btn');
 
             if (!currentUser) {
@@ -11730,6 +11821,13 @@
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
+                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.add('hidden');
+                if (bankAdminBulkControls) bankAdminBulkControls.classList.add('hidden');
+                if (bankBulkActionBar) bankBulkActionBar.classList.add('hidden');
+                bankSelectedIds.clear();
+                adminSelectedIds.clear();
+                const bankAddedChk = document.getElementById('bank-added-only');
+                if (bankAddedChk) bankAddedChk.checked = false;
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 destroyAdminTab();
                 destroyMembersTab();
@@ -11755,16 +11853,28 @@
                 navAdmin.classList.remove('hidden');
                 if (navMembers) navMembers.classList.remove('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.remove('hidden');
+                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.remove('hidden');
+                if (bankAdminBulkControls) bankAdminBulkControls.classList.remove('hidden');
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.remove('hidden');
+                syncAllDynamicFilterDropdowns();
+                if (currentTab === 'bank') renderBankList();
             } else {
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
+                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.add('hidden');
+                if (bankAdminBulkControls) bankAdminBulkControls.classList.add('hidden');
+                if (bankBulkActionBar) bankBulkActionBar.classList.add('hidden');
+                bankSelectedIds.clear();
+                adminSelectedIds.clear();
+                const bankAddedChk = document.getElementById('bank-added-only');
+                if (bankAddedChk) bankAddedChk.checked = false;
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 if (currentTab === 'admin' || currentTab === 'members') switchTab('quiz');
                 destroyAdminTab();
                 destroyMembersTab();
                 destroyFilterManagerModal();
+                if (currentTab === 'bank') renderBankList();
             }
 
             container.innerHTML = `
@@ -12579,16 +12689,256 @@
             renderBankList();
         }
 
+        function setBulkActionButtonsDisabled(disabled) {
+            [
+                'bank-bulk-apply-btn',
+                'bank-bulk-delete-btn',
+                'admin-bulk-edit-apply-btn',
+                'admin-bulk-edit-delete-btn',
+                'admin-bulk-edit-restore-btn'
+            ].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.disabled = Boolean(disabled);
+            });
+        }
+
+        function executeBulkUpdateAddedQuestions({ ids, roundVal, yearVal, onSuccess }) {
+            if (!assertAdminAccess()) return;
+            if (isBulkMutationRunning) return;
+
+            const addedIdSet = new Set(addedQuestions.map(q => qKey(q.id)));
+            const targetIds = [...new Set(Array.from(ids || []).map(qKey))].filter(id => addedIdSet.has(id));
+            if (targetIds.length === 0) {
+                showToast('일괄 변경할 Firestore 추가 문항을 1개 이상 선택해 주세요.', 'error');
+                return;
+            }
+
+            const changeRound = roundVal !== '__NO_CHANGE__';
+            const changeYear = yearVal !== '__NO_CHANGE__';
+            if (!changeRound && !changeYear) {
+                showToast('변경할 모의고사 회차 또는 출제년도를 선택해 주세요.', 'error');
+                return;
+            }
+
+            const changeDesc = [];
+            if (changeRound) {
+                changeDesc.push(roundVal ? `모의고사 회차 → '${roundVal}'` : '모의고사 회차 → 미지정(비우기)');
+            }
+            if (changeYear) {
+                changeDesc.push(yearVal ? `출제년도 → '${yearVal}년도'` : '출제년도 → 미지정(비우기)');
+            }
+
+            showConfirm(
+                '선택 문항 일괄 변경',
+                `선택한 ${targetIds.length}개 문항의 회차/년도를 변경하시겠습니까?\n• ${changeDesc.join('\n• ')}\n\n(문제 지문·보기·정답·해설·ID는 안전하게 유지됩니다.)`,
+                async () => {
+                    if (!assertAdminAccess() || isBulkMutationRunning) return;
+                    isBulkMutationRunning = true;
+                    setBulkActionButtonsDisabled(true);
+                    try {
+                        const now = Date.now();
+                        for (let i = 0; i < targetIds.length; i += 400) {
+                            const chunk = targetIds.slice(i, i + 400);
+                            const batch = fbMod.writeBatch(fbDb);
+                            chunk.forEach(docId => {
+                                const patch = {
+                                    updatedAtMs: now,
+                                    updatedAt: fbMod.serverTimestamp(),
+                                    updatedBy: currentUser.uid
+                                };
+                                if (changeRound) patch.source = roundVal;
+                                if (changeYear) patch.year = yearVal;
+                                batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                            });
+                            await batch.commit();
+                        }
+                        if (typeof onSuccess === 'function') onSuccess(targetIds.length);
+                        showToast(`선택한 ${targetIds.length}개 문항의 회차/년도가 일괄 변경되었습니다!`, 'success');
+                    } catch (err) {
+                        console.error('Bulk update added_questions error:', err);
+                        showToast(`일괄 변경 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다.' : err.message}`, 'error');
+                    } finally {
+                        isBulkMutationRunning = false;
+                        setBulkActionButtonsDisabled(false);
+                    }
+                }
+            );
+        }
+
+        function executeBulkSoftDeleteAddedQuestions({ ids, restore = false, onSuccess }) {
+            if (!assertAdminAccess()) return;
+            if (isBulkMutationRunning) return;
+
+            const addedMap = new Map(addedQuestions.map(q => [qKey(q.id), q]));
+            const targetIds = [...new Set(Array.from(ids || []).map(qKey))].filter(id => {
+                const item = addedMap.get(id);
+                if (!item) return false;
+                return restore ? Boolean(item.isDeleted) : !item.isDeleted;
+            });
+
+            if (targetIds.length === 0) {
+                showToast(restore ? '복구할 비활성화 문항이 선택되지 않았습니다.' : '비활성화할 활성 추가 문항을 1개 이상 선택해 주세요.', 'error');
+                return;
+            }
+
+            const title = restore ? '선택 문항 일괄 복구' : '선택 문항 일괄 비활성화 (소프트 삭제)';
+            const msg = restore
+                ? `선택한 ${targetIds.length}개 문항을 다시 활성화하시겠습니까? 모든 사용자에게 즉시 다시 노출됩니다.`
+                : `선택한 ${targetIds.length}개 문항을 일괄 비활성화(삭제)하시겠습니까?\n공용 문제 목록에서 숨겨지며, 기존 사용자의 오답 노트·풀이 이력은 ID 기준으로 안전하게 보존됩니다.`;
+
+            showConfirm(title, msg, async () => {
+                if (!assertAdminAccess() || isBulkMutationRunning) return;
+                isBulkMutationRunning = true;
+                setBulkActionButtonsDisabled(true);
+                try {
+                    const now = Date.now();
+                    for (let i = 0; i < targetIds.length; i += 400) {
+                        const chunk = targetIds.slice(i, i + 400);
+                        const batch = fbMod.writeBatch(fbDb);
+                        chunk.forEach(docId => {
+                            const patch = restore
+                                ? {
+                                    isDeleted: false,
+                                    restoredAtMs: now,
+                                    updatedAtMs: now,
+                                    updatedAt: fbMod.serverTimestamp(),
+                                    restoredBy: currentUser.uid
+                                }
+                                : {
+                                    isDeleted: true,
+                                    deletedAtMs: now,
+                                    updatedAtMs: now,
+                                    updatedAt: fbMod.serverTimestamp(),
+                                    deletedBy: currentUser.uid
+                                };
+                            batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                        });
+                        await batch.commit();
+                    }
+                    if (typeof onSuccess === 'function') onSuccess(targetIds.length);
+                    showToast(
+                        restore
+                            ? `선택한 ${targetIds.length}개 문항이 일괄 복구되었습니다.`
+                            : `선택한 ${targetIds.length}개 문항이 일괄 비활성화(삭제)되었습니다. (기존 학습 기록 보존)`,
+                        restore ? 'success' : 'info'
+                    );
+                } catch (err) {
+                    console.error('Bulk soft-delete/restore error:', err);
+                    showToast(`일괄 처리 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다.' : err.message}`, 'error');
+                } finally {
+                    isBulkMutationRunning = false;
+                    setBulkActionButtonsDisabled(false);
+                }
+            });
+        }
+
+        function updateBankBulkUI() {
+            const adminOk = isAdminUser(currentUser);
+            const controls = document.getElementById('bank-admin-bulk-controls');
+            const bar = document.getElementById('bank-bulk-action-bar');
+            const addedWrap = document.getElementById('bank-added-only-wrap');
+            if (!controls || !bar) return;
+
+            if (!adminOk) {
+                controls.classList.add('hidden');
+                bar.classList.add('hidden');
+                if (addedWrap) addedWrap.classList.add('hidden');
+                return;
+            }
+
+            controls.classList.remove('hidden');
+            if (addedWrap) addedWrap.classList.remove('hidden');
+
+            const editableCount = bankCurrentFilteredAddedIds.length;
+            const selectedTotal = bankSelectedIds.size;
+            const selectedInFilter = bankCurrentFilteredAddedIds.filter(id => bankSelectedIds.has(id)).length;
+            const allFilteredSelected = editableCount > 0 && selectedInFilter === editableCount;
+
+            const editCountEl = document.getElementById('bank-editable-count');
+            const selCountEl = document.getElementById('bank-selected-count');
+            const barCountEl = document.getElementById('bank-bulk-bar-count');
+            const selectAllBtn = document.getElementById('bank-select-all-btn');
+            const selectAllLabel = document.getElementById('bank-select-all-label');
+            const clearBtn = document.getElementById('bank-clear-selection-btn');
+
+            if (editCountEl) editCountEl.textContent = editableCount;
+            if (selCountEl) selCountEl.textContent = selectedTotal;
+            if (barCountEl) barCountEl.textContent = selectedTotal;
+
+            if (selectAllBtn) {
+                selectAllBtn.disabled = editableCount === 0;
+                selectAllBtn.classList.toggle('opacity-50', editableCount === 0);
+                selectAllBtn.classList.toggle('cursor-not-allowed', editableCount === 0);
+            }
+            if (selectAllLabel) {
+                selectAllLabel.textContent = allFilteredSelected
+                    ? `현재 필터 선택 해제 (${editableCount})`
+                    : `현재 필터 전체 선택 (${editableCount})`;
+            }
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', selectedTotal === 0);
+            }
+            bar.classList.toggle('hidden', selectedTotal === 0);
+        }
+
+        function toggleBankSelectAll() {
+            if (!assertAdminAccess()) return;
+            if (bankCurrentFilteredAddedIds.length === 0) {
+                showToast('현재 필터 목록에 선택할 수 있는 추가 문항이 없습니다.', 'error');
+                return;
+            }
+            const allSelected = bankCurrentFilteredAddedIds.every(id => bankSelectedIds.has(id));
+            if (allSelected) {
+                bankCurrentFilteredAddedIds.forEach(id => bankSelectedIds.delete(id));
+            } else {
+                bankCurrentFilteredAddedIds.forEach(id => bankSelectedIds.add(id));
+            }
+            syncBankVisibleCheckboxes();
+            updateBankBulkUI();
+        }
+
+        function clearBankSelection() {
+            bankSelectedIds.clear();
+            const roundSel = document.getElementById('bank-bulk-round-select');
+            const yearSel = document.getElementById('bank-bulk-year-select');
+            if (roundSel) roundSel.value = '__NO_CHANGE__';
+            if (yearSel) yearSel.value = '__NO_CHANGE__';
+            syncBankVisibleCheckboxes();
+            updateBankBulkUI();
+        }
+
+        function syncBankVisibleCheckboxes() {
+            const container = document.getElementById('bank-list-container');
+            if (!container) return;
+            container.querySelectorAll('input[data-bank-select-qid]').forEach(chk => {
+                const qid = chk.dataset.bankSelectQid;
+                const isSel = bankSelectedIds.has(qid);
+                chk.checked = isSel;
+                const card = chk.closest('[data-bank-card]');
+                if (card) {
+                    card.classList.toggle('border-nurion-400', isSel);
+                    card.classList.toggle('bg-nurion-50/40', isSel);
+                    card.classList.toggle('ring-1', isSel);
+                    card.classList.toggle('ring-nurion-300', isSel);
+                    card.classList.toggle('border-slate-200', !isSel);
+                    card.classList.toggle('bg-slate-50/40', !isSel);
+                }
+            });
+        }
+
         function renderBankList() {
+            const adminOk = isAdminUser(currentUser);
             const srcFilter = document.getElementById('bank-source-filter').value;
             const sub = document.getElementById('bank-subject-filter').value;
             const field = document.getElementById('bank-field-filter').value;
             const statusFilter = document.getElementById('bank-status-filter').value;
             const bookmarkOnly = document.getElementById('bank-bookmark-only').checked;
+            const addedOnly = adminOk && Boolean(document.getElementById('bank-added-only')?.checked);
             const keyword = document.getElementById('bank-search').value.trim().toLowerCase();
 
             const filtered = questions.filter(q => {
                 const key = qKey(q.id);
+                if (addedOnly && q.isBuiltin) return false;
                 if (!matchesSourceFilter(q, srcFilter)) return false;
                 if (sub !== 'ALL' && q.subject !== sub) return false;
                 if (field !== 'ALL' && q.field !== field) return false;
@@ -12608,42 +12958,65 @@
                 return true;
             });
 
+            bankCurrentFilteredAddedIds = adminOk
+                ? filtered.filter(q => !q.isBuiltin).map(q => qKey(q.id))
+                : [];
+
             document.getElementById('bank-filtered-count').textContent = filtered.length;
             const container = document.getElementById('bank-list-container');
+            updateBankBulkUI();
 
             if (filtered.length === 0) {
                 container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">조건에 맞는 문제가 없습니다.</div>`;
                 return;
             }
 
-            container.innerHTML = filtered.slice(0, 100).map(q => {
+            const slice = filtered.slice(0, bankDisplayLimit);
+            container.innerHTML = slice.map(q => {
                 const key = qKey(q.id);
                 const isBm = Boolean(bookmarks[key]);
                 const hist = solvedHistory[key];
                 const ansNum = CIRCLE_NUMS[q.ans] || '';
                 const ansOpt = q.opts?.[q.ans] || '';
+                const canSelect = adminOk && !q.isBuiltin;
+                const isSelected = canSelect && bankSelectedIds.has(key);
 
                 return `
-                    <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">${escapeHtml(formatSourceYearBadge(q))}</span>
-                                <span class="px-2 py-0.5 rounded bg-nurion-50 text-nurion-700 text-[11px] font-extrabold border border-nurion-200">${escapeHtml(q.subject)}</span>
-                                <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
-                                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
-                                ${!q.isBuiltin ? `<span class="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold border border-violet-200">추가 문항</span>` : ''}
-                                ${hist && hist.attempts > 0 ? `<span class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-bold">풀이 ${hist.attempts}회</span>` : ''}
-                                <span class="text-[11px] text-slate-400">${escapeHtml(q.origin || '')}</span>
+                    <div data-bank-card="${escapeHtml(key)}" class="p-4 rounded-xl border ${isSelected ? 'border-nurion-400 bg-nurion-50/40 ring-1 ring-nurion-300' : 'border-slate-200 bg-slate-50/40'} transition-colors">
+                        <div class="flex items-start gap-3">
+                            ${canSelect ? `
+                                <label class="pt-0.5 cursor-pointer shrink-0 flex items-center" title="일괄 변경 대상 선택">
+                                    <input type="checkbox" data-bank-select-qid="${escapeHtml(key)}" ${isSelected ? 'checked' : ''} class="w-4 h-4 accent-nurion-600 rounded cursor-pointer">
+                                </label>
+                            ` : ''}
+                            <div class="min-w-0 flex-1 space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">${escapeHtml(formatSourceYearBadge(q))}</span>
+                                        <span class="px-2 py-0.5 rounded bg-nurion-50 text-nurion-700 text-[11px] font-extrabold border border-nurion-200">${escapeHtml(q.subject)}</span>
+                                        <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
+                                        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
+                                        ${!q.isBuiltin ? `<span class="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold border border-violet-200">추가 문항</span>` : ''}
+                                        ${hist && hist.attempts > 0 ? `<span class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-bold">풀이 ${hist.attempts}회</span>` : ''}
+                                        <span class="text-[11px] text-slate-400">${escapeHtml(q.origin || '')}</span>
+                                    </div>
+                                    <button type="button" data-action="bookmark" data-qid="${escapeHtml(key)}" class="text-xs px-2 py-1 rounded-lg border ${isBm ? 'border-amber-300 bg-amber-50 text-amber-600' : 'border-slate-200 bg-white text-slate-400 hover:text-amber-600'}" title="북마크">
+                                        <i class="fa-${isBm ? 'solid' : 'regular'} fa-bookmark"></i>
+                                    </button>
+                                </div>
+                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
+                                <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                             </div>
-                            <button type="button" data-action="bookmark" data-qid="${escapeHtml(key)}" class="text-xs px-2 py-1 rounded-lg border ${isBm ? 'border-amber-300 bg-amber-50 text-amber-600' : 'border-slate-200 bg-white text-slate-400 hover:text-amber-600'}" title="북마크">
-                                <i class="fa-${isBm ? 'solid' : 'regular'} fa-bookmark"></i>
-                            </button>
                         </div>
-                        <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
-                        <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                     </div>
                 `;
-            }).join('') + (filtered.length > 100 ? `<div class="text-center text-xs text-slate-400 py-2">상위 100문항만 표시됩니다. 과목·계통 필터나 검색어를 입력해 주세요.</div>` : '');
+            }).join('') + (filtered.length > bankDisplayLimit ? `
+                <div class="text-center pt-2 space-y-1">
+                    <button type="button" data-bank-action="load-more" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                        더 보기 (${filtered.length - bankDisplayLimit}문항 남음)
+                    </button>
+                </div>
+            ` : '');
         }
 
         function exportJsonBackup() {
@@ -13235,6 +13608,8 @@
         // 13. 관리자 전용 UI & Firestore 공용 문제 CRUD (모듈 비공개)
         // =========================================================================
         function destroyAdminTab() {
+            adminSelectedIds.clear();
+            adminCurrentFilteredAddedIds = [];
             const adminSec = document.getElementById('tab-admin');
             if (adminSec) adminSec.innerHTML = '';
             const editBody = document.getElementById('edit-question-modal-body');
@@ -13456,6 +13831,62 @@
                             <input type="text" id="admin-list-search" placeholder="ID, 지문, 과목 검색..." class="w-48 rounded-xl border border-slate-300 px-3 py-2 text-xs">
                         </div>
                     </div>
+                    <!-- 관리자 추가 문항 일괄 선택 도구 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="admin-select-all-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-nurion-50 text-slate-700 hover:text-nurion-700 border border-slate-300 hover:border-nurion-300 font-bold transition-colors flex items-center gap-1.5">
+                                <i class="fa-regular fa-square-check"></i>
+                                <span id="admin-select-all-label">현재 필터 전체 선택</span>
+                            </button>
+                            <button id="admin-clear-selection-btn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold transition-colors flex items-center gap-1">
+                                <i class="fa-solid fa-xmark"></i>
+                                <span>선택 해제</span>
+                            </button>
+                        </div>
+                        <div class="text-[11px] font-bold text-slate-500">
+                            현재 필터 추가 문항 <span id="admin-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="admin-selected-count" class="text-nurion-600">0</span>개
+                        </div>
+                    </div>
+
+                    <!-- 관리자 일괄 작업 바 -->
+                    <div id="admin-bulk-action-bar" class="hidden p-3.5 rounded-xl bg-amber-50 border-2 border-amber-300 shadow-xs space-y-2.5 fade-in">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-amber-950">
+                                <span class="w-6 h-6 rounded-lg bg-amber-600 text-white text-xs flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-layer-group"></i>
+                                </span>
+                                <span>선택한 <span id="admin-bulk-bar-count" class="text-amber-700 underline underline-offset-2">0</span>개 문항 일괄 작업</span>
+                            </div>
+                            <button id="admin-bulk-bar-clear-btn" type="button" class="text-xs font-bold text-amber-800 hover:text-amber-950 px-2 py-1 rounded-lg hover:bg-amber-100">
+                                선택 해제
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="admin-bulk-edit-round" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <option value="__NO_CHANGE__">모의고사 회차: 변경 안 함</option>
+                                <option value="">회차 미지정(비우기)</option>
+                                ${SOURCE_ROUNDS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}
+                            </select>
+                            <select id="admin-bulk-edit-year" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <option value="__NO_CHANGE__">출제년도: 변경 안 함</option>
+                                <option value="">출제년도 미지정(비우기)</option>
+                                ${EXAM_YEARS.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년도</option>`).join('')}
+                            </select>
+                            <button id="admin-bulk-edit-apply-btn" type="button" class="px-4 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-check-double"></i>
+                                <span>선택 문항 일괄 변경</span>
+                            </button>
+                            <button id="admin-bulk-edit-restore-btn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 sm:ml-auto">
+                                <i class="fa-solid fa-rotate-left"></i>
+                                <span>선택 문항 일괄 복구</span>
+                            </button>
+                            <button id="admin-bulk-edit-delete-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 sm:ml-auto">
+                                <i class="fa-solid fa-eye-slash"></i>
+                                <span>선택 문항 일괄 비활성화(삭제)</span>
+                            </button>
+                        </div>
+                    </div>
+
                     <div id="admin-list-container" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
                 </div>
             `;
@@ -13507,6 +13938,44 @@
                 renderAdminList();
             });
 
+            document.getElementById('admin-select-all-btn').addEventListener('click', toggleAdminSelectAll);
+            document.getElementById('admin-clear-selection-btn').addEventListener('click', clearAdminSelection);
+            document.getElementById('admin-bulk-bar-clear-btn').addEventListener('click', clearAdminSelection);
+            document.getElementById('admin-bulk-edit-apply-btn').addEventListener('click', () => {
+                const roundVal = document.getElementById('admin-bulk-edit-round')?.value ?? '__NO_CHANGE__';
+                const yearVal = document.getElementById('admin-bulk-edit-year')?.value ?? '__NO_CHANGE__';
+                executeBulkUpdateAddedQuestions({
+                    ids: adminSelectedIds,
+                    roundVal,
+                    yearVal,
+                    onSuccess: () => clearAdminSelection()
+                });
+            });
+            document.getElementById('admin-bulk-edit-delete-btn').addEventListener('click', () => {
+                executeBulkSoftDeleteAddedQuestions({
+                    ids: adminSelectedIds,
+                    restore: false,
+                    onSuccess: () => clearAdminSelection()
+                });
+            });
+            document.getElementById('admin-bulk-edit-restore-btn').addEventListener('click', () => {
+                executeBulkSoftDeleteAddedQuestions({
+                    ids: adminSelectedIds,
+                    restore: true,
+                    onSuccess: () => clearAdminSelection()
+                });
+            });
+
+            document.getElementById('admin-list-container').addEventListener('change', (e) => {
+                const chk = e.target.closest('input[data-admin-select-qid]');
+                if (!chk) return;
+                const qid = chk.dataset.adminSelectQid;
+                if (chk.checked) adminSelectedIds.add(qid);
+                else adminSelectedIds.delete(qid);
+                syncAdminVisibleCheckboxes();
+                updateAdminBulkUI();
+            });
+
             document.getElementById('admin-list-container').addEventListener('click', (e) => {
                 const btn = e.target.closest('button[data-admin-action]');
                 if (!btn) return;
@@ -13522,6 +13991,105 @@
             });
 
             renderAdminList();
+        }
+
+        function updateAdminBulkUI() {
+            if (!isAdminUser(currentUser)) return;
+            const bar = document.getElementById('admin-bulk-action-bar');
+            if (!bar) return;
+
+            const editableCount = adminCurrentFilteredAddedIds.length;
+            const selectedTotal = adminSelectedIds.size;
+            const selectedInFilter = adminCurrentFilteredAddedIds.filter(id => adminSelectedIds.has(id)).length;
+            const allFilteredSelected = editableCount > 0 && selectedInFilter === editableCount;
+
+            const editCountEl = document.getElementById('admin-editable-count');
+            const selCountEl = document.getElementById('admin-selected-count');
+            const barCountEl = document.getElementById('admin-bulk-bar-count');
+            const selectAllBtn = document.getElementById('admin-select-all-btn');
+            const selectAllLabel = document.getElementById('admin-select-all-label');
+            const clearBtn = document.getElementById('admin-clear-selection-btn');
+            const deleteBtn = document.getElementById('admin-bulk-edit-delete-btn');
+            const restoreBtn = document.getElementById('admin-bulk-edit-restore-btn');
+
+            if (editCountEl) editCountEl.textContent = editableCount;
+            if (selCountEl) selCountEl.textContent = selectedTotal;
+            if (barCountEl) barCountEl.textContent = selectedTotal;
+
+            if (selectAllBtn) {
+                selectAllBtn.disabled = editableCount === 0;
+                selectAllBtn.classList.toggle('opacity-50', editableCount === 0);
+                selectAllBtn.classList.toggle('cursor-not-allowed', editableCount === 0);
+            }
+            if (selectAllLabel) {
+                selectAllLabel.textContent = allFilteredSelected
+                    ? `현재 필터 선택 해제 (${editableCount})`
+                    : `현재 필터 전체 선택 (${editableCount})`;
+            }
+            if (clearBtn) clearBtn.classList.toggle('hidden', selectedTotal === 0);
+            bar.classList.toggle('hidden', selectedTotal === 0);
+
+            if (deleteBtn && restoreBtn) {
+                const addedMap = new Map(addedQuestions.map(q => [qKey(q.id), q]));
+                let hasActive = false;
+                let hasDeleted = false;
+                adminSelectedIds.forEach(id => {
+                    const item = addedMap.get(id);
+                    if (!item) return;
+                    if (item.isDeleted) hasDeleted = true;
+                    else hasActive = true;
+                });
+                deleteBtn.classList.toggle('hidden', !hasActive);
+                restoreBtn.classList.toggle('hidden', !hasDeleted);
+            }
+        }
+
+        function toggleAdminSelectAll() {
+            if (!assertAdminAccess()) return;
+            if (adminCurrentFilteredAddedIds.length === 0) {
+                showToast('현재 필터 목록에 선택할 수 있는 추가 문항이 없습니다.', 'error');
+                return;
+            }
+            const allSelected = adminCurrentFilteredAddedIds.every(id => adminSelectedIds.has(id));
+            if (allSelected) {
+                adminCurrentFilteredAddedIds.forEach(id => adminSelectedIds.delete(id));
+            } else {
+                adminCurrentFilteredAddedIds.forEach(id => adminSelectedIds.add(id));
+            }
+            syncAdminVisibleCheckboxes();
+            updateAdminBulkUI();
+        }
+
+        function clearAdminSelection() {
+            adminSelectedIds.clear();
+            const roundSel = document.getElementById('admin-bulk-edit-round');
+            const yearSel = document.getElementById('admin-bulk-edit-year');
+            if (roundSel) roundSel.value = '__NO_CHANGE__';
+            if (yearSel) yearSel.value = '__NO_CHANGE__';
+            syncAdminVisibleCheckboxes();
+            updateAdminBulkUI();
+        }
+
+        function syncAdminVisibleCheckboxes() {
+            const container = document.getElementById('admin-list-container');
+            if (!container) return;
+            container.querySelectorAll('input[data-admin-select-qid]').forEach(chk => {
+                const qid = chk.dataset.adminSelectQid;
+                const isSel = adminSelectedIds.has(qid);
+                chk.checked = isSel;
+                const card = chk.closest('[data-admin-card]');
+                if (card) {
+                    const isDeleted = card.dataset.adminDeleted === '1';
+                    card.classList.toggle('ring-1', isSel);
+                    card.classList.toggle('ring-nurion-400', isSel);
+                    card.classList.toggle('border-nurion-400', isSel);
+                    if (!isDeleted) {
+                        card.classList.toggle('bg-nurion-50/40', isSel);
+                        card.classList.toggle('border-slate-200', !isSel);
+                        card.classList.toggle('bg-slate-50/40', !isSel);
+                    }
+                }
+            });
         }
 
         function renderAdminList() {
@@ -13554,7 +14122,9 @@
                 return true;
             });
 
+            adminCurrentFilteredAddedIds = filtered.filter(q => !q.isBuiltin).map(q => qKey(q.id));
             document.getElementById('admin-filtered-count').textContent = filtered.length;
+            updateAdminBulkUI();
 
             if (filtered.length === 0) {
                 container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">해당 조건의 문항이 없습니다.</div>`;
@@ -13566,40 +14136,54 @@
                 const key = qKey(q.id);
                 const ansNum = CIRCLE_NUMS[q.ans] || '';
                 const ansOpt = q.opts?.[q.ans] || '';
+                const canSelect = !q.isBuiltin;
+                const isSelected = canSelect && adminSelectedIds.has(key);
+                const cardClass = isSelected
+                    ? (q.isDeleted ? 'border-nurion-400 bg-rose-50/40 ring-1 ring-nurion-400' : 'border-nurion-400 bg-nurion-50/40 ring-1 ring-nurion-400')
+                    : (q.isDeleted ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/40');
                 return `
-                    <div class="p-4 rounded-xl border ${q.isDeleted ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/40'} space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">${escapeHtml(formatSourceYearBadge(q))}</span>
-                                <span class="px-2 py-0.5 rounded bg-nurion-50 text-nurion-700 text-[11px] font-extrabold border border-nurion-200">${escapeHtml(q.subject)}</span>
-                                <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
-                                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
-                                ${q.isBuiltin
-                                    ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">기본 내장 #${escapeHtml(key)}</span>`
-                                    : (q.isDeleted
-                                        ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">비활성화됨 · ID:${escapeHtml(key)}</span>`
-                                        : `<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">추가 활성 · ID:${escapeHtml(key)}</span>`)
-                                }
-                            </div>
-                            <div class="flex items-center gap-1.5">
-                                ${!q.isBuiltin ? `
-                                    <button type="button" data-admin-action="edit" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold">
-                                        <i class="fa-solid fa-pen-to-square mr-1"></i>수정
-                                    </button>
-                                    ${q.isDeleted ? `
-                                        <button type="button" data-admin-action="restore" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
-                                            <i class="fa-solid fa-rotate-left mr-1"></i>복구
-                                        </button>
-                                    ` : `
-                                        <button type="button" data-admin-action="soft-delete" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold">
-                                            <i class="fa-solid fa-eye-slash mr-1"></i>비활성화(삭제)
-                                        </button>
-                                    `}
-                                ` : `<span class="text-[11px] text-slate-400">원본 보존</span>`}
+                    <div data-admin-card="${escapeHtml(key)}" data-admin-deleted="${q.isDeleted ? '1' : '0'}" class="p-4 rounded-xl border ${cardClass} transition-colors">
+                        <div class="flex items-start gap-3">
+                            ${canSelect ? `
+                                <label class="pt-0.5 cursor-pointer shrink-0 flex items-center" title="일괄 변경 대상 선택">
+                                    <input type="checkbox" data-admin-select-qid="${escapeHtml(key)}" ${isSelected ? 'checked' : ''} class="w-4 h-4 accent-nurion-600 rounded cursor-pointer">
+                                </label>
+                            ` : ''}
+                            <div class="min-w-0 flex-1 space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">${escapeHtml(formatSourceYearBadge(q))}</span>
+                                        <span class="px-2 py-0.5 rounded bg-nurion-50 text-nurion-700 text-[11px] font-extrabold border border-nurion-200">${escapeHtml(q.subject)}</span>
+                                        <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
+                                        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
+                                        ${q.isBuiltin
+                                            ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">기본 내장 #${escapeHtml(key)}</span>`
+                                            : (q.isDeleted
+                                                ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">비활성화됨 · ID:${escapeHtml(key)}</span>`
+                                                : `<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">추가 활성 · ID:${escapeHtml(key)}</span>`)
+                                        }
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        ${!q.isBuiltin ? `
+                                            <button type="button" data-admin-action="edit" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold">
+                                                <i class="fa-solid fa-pen-to-square mr-1"></i>수정
+                                            </button>
+                                            ${q.isDeleted ? `
+                                                <button type="button" data-admin-action="restore" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                                                    <i class="fa-solid fa-rotate-left mr-1"></i>복구
+                                                </button>
+                                            ` : `
+                                                <button type="button" data-admin-action="soft-delete" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+                                                    <i class="fa-solid fa-eye-slash mr-1"></i>비활성화(삭제)
+                                                </button>
+                                            `}
+                                        ` : `<span class="text-[11px] text-slate-400">원본 보존</span>`}
+                                    </div>
+                                </div>
+                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
+                                <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                             </div>
                         </div>
-                        <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
-                        <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                     </div>
                 `;
             }).join('') + (filtered.length > adminRenderState.displayLimit ? `
@@ -15000,6 +15584,17 @@
             isInitialUserSyncDone = false;
             hasPendingWrites = false;
             addedQuestions = [];
+            bankSelectedIds.clear();
+            bankCurrentFilteredAddedIds = [];
+            bankDisplayLimit = 100;
+            adminSelectedIds.clear();
+            adminCurrentFilteredAddedIds = [];
+            const bankAddedChk = document.getElementById('bank-added-only');
+            if (bankAddedChk) bankAddedChk.checked = false;
+            const bankBulkControls = document.getElementById('bank-admin-bulk-controls');
+            if (bankBulkControls) bankBulkControls.classList.add('hidden');
+            const bankBulkBar = document.getElementById('bank-bulk-action-bar');
+            if (bankBulkBar) bankBulkBar.classList.add('hidden');
             SOURCE_ROUNDS = [...DEFAULT_SOURCE_ROUNDS];
             EXAM_YEARS = [...DEFAULT_EXAM_YEARS];
             currentTab = 'quiz';
@@ -15633,13 +16228,70 @@
                 document.title = ORIGINAL_DOC_TITLE;
             });
             document.getElementById('import-backup-input').addEventListener('change', importJsonBackup);
-            document.getElementById('bank-source-filter').addEventListener('change', renderBankList);
-            document.getElementById('bank-subject-filter').addEventListener('change', onBankSubjectChange);
-            document.getElementById('bank-field-filter').addEventListener('change', renderBankList);
-            document.getElementById('bank-status-filter').addEventListener('change', renderBankList);
-            document.getElementById('bank-bookmark-only').addEventListener('change', renderBankList);
-            document.getElementById('bank-search').addEventListener('input', renderBankList);
+            document.getElementById('bank-source-filter').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-subject-filter').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                onBankSubjectChange();
+            });
+            document.getElementById('bank-field-filter').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-status-filter').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-bookmark-only').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-added-only').addEventListener('change', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-search').addEventListener('input', () => {
+                bankDisplayLimit = 100;
+                renderBankList();
+            });
+            document.getElementById('bank-select-all-btn').addEventListener('click', toggleBankSelectAll);
+            document.getElementById('bank-clear-selection-btn').addEventListener('click', clearBankSelection);
+            document.getElementById('bank-bulk-bar-clear-btn').addEventListener('click', clearBankSelection);
+            document.getElementById('bank-bulk-apply-btn').addEventListener('click', () => {
+                const roundVal = document.getElementById('bank-bulk-round-select')?.value ?? '__NO_CHANGE__';
+                const yearVal = document.getElementById('bank-bulk-year-select')?.value ?? '__NO_CHANGE__';
+                executeBulkUpdateAddedQuestions({
+                    ids: bankSelectedIds,
+                    roundVal,
+                    yearVal,
+                    onSuccess: () => clearBankSelection()
+                });
+            });
+            document.getElementById('bank-bulk-delete-btn').addEventListener('click', () => {
+                executeBulkSoftDeleteAddedQuestions({
+                    ids: bankSelectedIds,
+                    restore: false,
+                    onSuccess: () => clearBankSelection()
+                });
+            });
+            document.getElementById('bank-list-container').addEventListener('change', (e) => {
+                const chk = e.target.closest('input[data-bank-select-qid]');
+                if (!chk) return;
+                const qid = chk.dataset.bankSelectQid;
+                if (chk.checked) bankSelectedIds.add(qid);
+                else bankSelectedIds.delete(qid);
+                syncBankVisibleCheckboxes();
+                updateBankBulkUI();
+            });
             document.getElementById('bank-list-container').addEventListener('click', (e) => {
+                const loadMoreBtn = e.target.closest('button[data-bank-action="load-more"]');
+                if (loadMoreBtn) {
+                    bankDisplayLimit += 100;
+                    renderBankList();
+                    return;
+                }
                 const btn = e.target.closest('button[data-action="bookmark"]');
                 if (btn) toggleBookmark(btn.dataset.qid);
             });
