@@ -646,6 +646,11 @@
         <div id="edit-question-modal-body" class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 fade-in max-h-[92vh] overflow-y-auto"></div>
     </div>
 
+    <!-- 관리자 전용 필터(모의고사 회차 / 출제년도) 관리 모달 -->
+    <div id="filter-manager-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div id="filter-manager-modal-body" class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 fade-in max-h-[92vh] overflow-y-auto"></div>
+    </div>
+
     <!-- 시험지 / 오답노트 PDF·인쇄 내보내기 옵션 모달 -->
     <div id="print-export-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 fade-in max-h-[92vh] overflow-y-auto space-y-5">
@@ -806,12 +811,17 @@
             <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
                 <!-- 0단계: 모의고사 회차 및 출제년도 필터 -->
                 <div class="pb-3 border-b border-slate-100 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-extrabold text-slate-600 flex items-center gap-1.5">
                             <span class="w-5 h-5 rounded-md bg-slate-800 text-white text-[11px] flex items-center justify-center font-bold"><i class="fa-solid fa-filter text-[10px]"></i></span>
                             모의고사 회차 및 출제년도
                         </span>
-                        <span class="text-[11px] text-slate-400 hidden sm:inline">단축키: 1~5 보기선택 / Enter·→ 다음문제</span>
+                        <div class="flex items-center gap-2">
+                            <button id="quiz-open-filter-mgr-btn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-extrabold transition-all flex items-center gap-1">
+                                <i class="fa-solid fa-gear"></i><span>필터 관리</span>
+                            </button>
+                            <span class="text-[11px] text-slate-400 hidden sm:inline">단축키: 1~5 보기선택 / Enter·→ 다음문제</span>
+                        </div>
                     </div>
                     <div id="source-year-pills" class="flex flex-col gap-2"></div>
                 </div>
@@ -1258,8 +1268,10 @@
             }
         };
 
-        const SOURCE_ROUNDS = ["1차 모의고사", "2차 모의고사", "3차 모의고사", "4차 모의고사", "5차 모의고사"];
-        const EXAM_YEARS = ["20", "21", "22", "23", "24", "25", "26"];
+        const DEFAULT_SOURCE_ROUNDS = ["1차 모의고사", "2차 모의고사", "3차 모의고사", "4차 모의고사", "5차 모의고사"];
+        const DEFAULT_EXAM_YEARS = ["20", "21", "22", "23", "24", "25", "26"];
+        let SOURCE_ROUNDS = [...DEFAULT_SOURCE_ROUNDS];
+        let EXAM_YEARS = [...DEFAULT_EXAM_YEARS];
 
         // =========================================================================
         // 2. 기존 기본 295문항 데이터 (3차 모의고사)
@@ -11212,6 +11224,7 @@
         const GUEST_BOOKMARKS_KEY = 'nurion_guest_bookmarks_v1';
         const GUEST_PROGRESS_KEY = 'nurion_guest_progress_v1';
         const ADDED_QUESTIONS_CACHE_KEY = 'nurion_cached_added_questions_v1';
+        const FILTERS_CACHE_KEY = 'nurion_cached_settings_filters_v1';
         const CIRCLE_NUMS = ['①', '②', '③', '④', '⑤'];
 
         const BUILTIN_QUESTIONS = ALL_DEFAULT_QUESTIONS.map(q => ({
@@ -11259,6 +11272,7 @@
         let currentUserStatus = null;
         let approvedSessionUid = null;
         let publicUnsubscribe = null;
+        let filterSettingsUnsubscribe = null;
         let userApprovalUnsubscribe = null;
         let adminUsersUnsubscribe = null;
         let userUnsubscribes = [];
@@ -11403,6 +11417,118 @@
                 localStorage.setItem(ADDED_QUESTIONS_CACHE_KEY, JSON.stringify(addedQuestions));
             } catch (e) {
                 // 용량 초과 시 무시
+            }
+        }
+
+        function normalizeYearValue(raw) {
+            return String(raw ?? '').trim().replace(/년도?$/u, '').trim();
+        }
+
+        function mergeFilterArrays(rawRounds, rawYears) {
+            const roundSet = new Set(DEFAULT_SOURCE_ROUNDS);
+            if (Array.isArray(rawRounds)) {
+                rawRounds.forEach(r => {
+                    const cleaned = String(r ?? '').trim();
+                    if (cleaned) roundSet.add(cleaned);
+                });
+            }
+
+            const yearSet = new Set(DEFAULT_EXAM_YEARS);
+            if (Array.isArray(rawYears)) {
+                rawYears.forEach(y => {
+                    const cleaned = normalizeYearValue(y);
+                    if (cleaned) yearSet.add(cleaned);
+                });
+            }
+
+            return {
+                rounds: [...roundSet],
+                years: [...yearSet]
+            };
+        }
+
+        function loadCachedFilterSettings() {
+            const cached = safeJsonParse(localStorage.getItem(FILTERS_CACHE_KEY), null);
+            if (cached && (Array.isArray(cached.rounds) || Array.isArray(cached.years))) {
+                const merged = mergeFilterArrays(cached.rounds, cached.years);
+                SOURCE_ROUNDS = merged.rounds;
+                EXAM_YEARS = merged.years;
+            } else {
+                SOURCE_ROUNDS = [...DEFAULT_SOURCE_ROUNDS];
+                EXAM_YEARS = [...DEFAULT_EXAM_YEARS];
+            }
+        }
+
+        function saveCachedFilterSettings() {
+            try {
+                localStorage.setItem(FILTERS_CACHE_KEY, JSON.stringify({
+                    rounds: SOURCE_ROUNDS,
+                    years: EXAM_YEARS
+                }));
+            } catch (e) {
+                // 용량 초과 시 무시
+            }
+        }
+
+        function populateSelectPreservingValue(selectEl, optionsHtml, fallbackValue = '') {
+            if (!selectEl) return;
+            const prevVal = selectEl.value;
+            selectEl.innerHTML = optionsHtml;
+            const hasPrev = Array.from(selectEl.options).some(opt => opt.value === prevVal);
+            selectEl.value = hasPrev ? prevVal : fallbackValue;
+        }
+
+        function syncAllDynamicFilterDropdowns() {
+            const roundOptsNoEmpty = SOURCE_ROUNDS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+            const yearOptsNoEmpty = EXAM_YEARS.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년도</option>`).join('');
+            const combinedSourceYearOpts =
+                `<option value="ALL">전체 회차·연도</option>` +
+                SOURCE_ROUNDS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('') +
+                EXAM_YEARS.map(y => `<option value="YEAR_${escapeHtml(y)}">${escapeHtml(y)}년도</option>`).join('');
+
+            // 1. 문제 은행 회차·연도 필터 드롭다운
+            populateSelectPreservingValue(document.getElementById('bank-source-filter'), combinedSourceYearOpts, 'ALL');
+
+            // 2. 관리자 새 문제 개별 등록 드롭다운
+            populateSelectPreservingValue(document.getElementById('admin-custom-source'), `<option value="">선택 안 함</option>${roundOptsNoEmpty}`, '');
+            populateSelectPreservingValue(document.getElementById('admin-custom-year'), `<option value="">선택 안 함</option>${yearOptsNoEmpty}`, '');
+
+            // 3. 관리자 여러 문제 일괄 등록 드롭다운
+            populateSelectPreservingValue(document.getElementById('admin-bulk-source'), `<option value="">지정 안 함</option>${roundOptsNoEmpty}`, '');
+            populateSelectPreservingValue(document.getElementById('admin-bulk-year'), `<option value="">지정 안 함</option>${yearOptsNoEmpty}`, '');
+
+            // 4. 관리자 문제 관리 목록 필터 드롭다운
+            const adminListSrc = document.getElementById('admin-list-source');
+            if (adminListSrc) {
+                populateSelectPreservingValue(adminListSrc, combinedSourceYearOpts, 'ALL');
+                adminRenderState.sourceFilter = adminListSrc.value;
+            }
+        }
+
+        function applyDynamicFilters(rawRounds, rawYears) {
+            const merged = mergeFilterArrays(rawRounds, rawYears);
+            SOURCE_ROUNDS = merged.rounds;
+            EXAM_YEARS = merged.years;
+            saveCachedFilterSettings();
+
+            // 현재 선택된 필터가 삭제된 항목이라면 'ALL'로 안전 복귀
+            if (selectedSourceFilter !== 'ALL') {
+                const isValidRound = SOURCE_ROUNDS.includes(selectedSourceFilter);
+                const isValidYear = selectedSourceFilter.startsWith('YEAR_') && EXAM_YEARS.includes(selectedSourceFilter.replace('YEAR_', ''));
+                if (!isValidRound && !isValidYear) {
+                    selectedSourceFilter = 'ALL';
+                }
+            }
+
+            renderTaxonomyFilters();
+            syncAllDynamicFilterDropdowns();
+
+            if (currentTab === 'bank') renderBankList();
+            if (currentTab === 'admin' && isAdminUser(currentUser)) renderAdminList();
+
+            const fmModal = document.getElementById('filter-manager-modal');
+            if (fmModal && !fmModal.classList.contains('hidden') && isAdminUser(currentUser)) {
+                renderFilterManagerModalBody();
             }
         }
 
@@ -11597,14 +11723,17 @@
             const navAdmin = document.getElementById('nav-admin');
             const navMembers = document.getElementById('nav-members');
             const bankAdminBtn = document.getElementById('bank-admin-shortcut-btn');
+            const quizFilterMgrBtn = document.getElementById('quiz-open-filter-mgr-btn');
 
             if (!currentUser) {
                 banner.classList.add('hidden');
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
+                if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 destroyAdminTab();
                 destroyMembersTab();
+                destroyFilterManagerModal();
                 container.innerHTML = '';
                 updateSyncStatusBadge();
                 return;
@@ -11626,13 +11755,16 @@
                 navAdmin.classList.remove('hidden');
                 if (navMembers) navMembers.classList.remove('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.remove('hidden');
+                if (quizFilterMgrBtn) quizFilterMgrBtn.classList.remove('hidden');
             } else {
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
+                if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 if (currentTab === 'admin' || currentTab === 'members') switchTab('quiz');
                 destroyAdminTab();
                 destroyMembersTab();
+                destroyFilterManagerModal();
             }
 
             container.innerHTML = `
@@ -12424,6 +12556,7 @@
         // 12. 문제 은행 (읽기 전용 조회 + 북마크 + 개인 기록 백업)
         // =========================================================================
         function syncBankFilters() {
+            syncAllDynamicFilterDropdowns();
             const subSel = document.getElementById('bank-subject-filter');
             const prevSub = subSel.value;
             const subjects = getAllSubjects();
@@ -13153,6 +13286,9 @@
                             <p class="text-xs text-slate-500 mt-0.5">등록·수정·비활성화된 문항은 Firestore <code>added_questions</code> 컬렉션에 저장되어 모든 사용자에게 실시간 반영됩니다.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
+                            <button id="admin-open-filter-mgr-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-gear"></i><span>필터 관리</span>
+                            </button>
                             <button id="admin-goto-members-btn" type="button" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
                                 <i class="fa-solid fa-users-gear"></i><span>회원 승인 관리</span>
                             </button>
@@ -13337,6 +13473,8 @@
             });
 
             // 이벤트 바인딩 (모듈 내부 비공개)
+            const openFilterMgrBtn = document.getElementById('admin-open-filter-mgr-btn');
+            if (openFilterMgrBtn) openFilterMgrBtn.addEventListener('click', openFilterManagerModal);
             const gotoMembersBtn = document.getElementById('admin-goto-members-btn');
             if (gotoMembersBtn) gotoMembersBtn.addEventListener('click', () => switchTab('members'));
             document.getElementById('admin-toggle-add-btn').addEventListener('click', () => document.getElementById('admin-add-panel').classList.toggle('hidden'));
@@ -13697,6 +13835,10 @@
             const modal = document.getElementById('edit-question-modal');
             const body = document.getElementById('edit-question-modal-body');
 
+            const editRounds = q.source && !SOURCE_ROUNDS.includes(q.source) ? [...SOURCE_ROUNDS, q.source] : SOURCE_ROUNDS;
+            const qYearStr = String(q.year || '');
+            const editYears = qYearStr && !EXAM_YEARS.includes(qYearStr) ? [...EXAM_YEARS, qYearStr] : EXAM_YEARS;
+
             body.innerHTML = `
                 <div class="flex items-center justify-between mb-4">
                     <div>
@@ -13711,14 +13853,14 @@
                             <label class="block text-xs font-bold text-slate-600 mb-1">모의고사 회차</label>
                             <select id="edit-source" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold">
                                 <option value="">선택 안 함</option>
-                                ${SOURCE_ROUNDS.map(r => `<option value="${escapeHtml(r)}" ${q.source === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
+                                ${editRounds.map(r => `<option value="${escapeHtml(r)}" ${q.source === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
                             </select>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-600 mb-1">출제년도</label>
                             <select id="edit-year" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold">
                                 <option value="">선택 안 함</option>
-                                ${EXAM_YEARS.map(y => `<option value="${escapeHtml(y)}" ${String(q.year || '') === y ? 'selected' : ''}>${escapeHtml(y)}년도</option>`).join('')}
+                                ${editYears.map(y => `<option value="${escapeHtml(y)}" ${qYearStr === y ? 'selected' : ''}>${escapeHtml(y)}년도</option>`).join('')}
                             </select>
                         </div>
                         <div>
@@ -14182,6 +14324,271 @@
         }
 
         // =========================================================================
+        // 13-C. 관리자 전용 동적 필터 관리 (Firestore settings/filters)
+        // =========================================================================
+        function destroyFilterManagerModal() {
+            const modal = document.getElementById('filter-manager-modal');
+            const body = document.getElementById('filter-manager-modal-body');
+            if (body) body.innerHTML = '';
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function closeFilterManagerModal() {
+            const modal = document.getElementById('filter-manager-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function openFilterManagerModal() {
+            if (!assertAdminAccess()) return;
+            const modal = document.getElementById('filter-manager-modal');
+            if (!modal) return;
+            renderFilterManagerModalBody();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        async function saveFilterSettingsToFirestore(nextRounds, nextYears) {
+            if (!assertAdminAccess()) return false;
+            const merged = mergeFilterArrays(nextRounds, nextYears);
+            try {
+                await fbMod.setDoc(fbMod.doc(fbDb, 'settings', 'filters'), {
+                    rounds: merged.rounds,
+                    years: merged.years,
+                    updatedAt: fbMod.serverTimestamp(),
+                    updatedAtMs: Date.now(),
+                    updatedBy: currentUser.uid,
+                    updatedByEmail: currentUser.email || ''
+                }, { merge: true });
+                applyDynamicFilters(merged.rounds, merged.years);
+                return true;
+            } catch (err) {
+                console.error('Save filter settings error:', err);
+                showToast(`필터 저장 실패: ${err.code === 'permission-denied' ? 'Firestore 보안 규칙(settings/filters) 권한이 없습니다.' : err.message}`, 'error');
+                return false;
+            }
+        }
+
+        async function handleAdminAddRound(e) {
+            e.preventDefault();
+            if (!assertAdminAccess()) return;
+            const input = document.getElementById('fm-round-input');
+            const value = (input?.value || '').trim();
+            if (!value) {
+                showToast('추가할 모의고사 회차명을 입력해 주세요.', 'error');
+                return;
+            }
+            if (value.length > 40) {
+                showToast('회차명은 40자 이내로 입력해 주세요.', 'error');
+                return;
+            }
+            if (SOURCE_ROUNDS.includes(value)) {
+                showToast(`'${value}' 항목은 이미 등록되어 있습니다.`, 'error');
+                return;
+            }
+            const ok = await saveFilterSettingsToFirestore([...SOURCE_ROUNDS, value], EXAM_YEARS);
+            if (ok) {
+                if (input) input.value = '';
+                showToast(`모의고사 회차 '${value}'가 추가되어 모든 사용자에게 반영되었습니다.`, 'success');
+            }
+        }
+
+        async function handleAdminAddYear(e) {
+            e.preventDefault();
+            if (!assertAdminAccess()) return;
+            const input = document.getElementById('fm-year-input');
+            const value = normalizeYearValue(input?.value || '');
+            if (!value) {
+                showToast('추가할 출제년도를 입력해 주세요. (예: 27)', 'error');
+                return;
+            }
+            if (value.length > 10) {
+                showToast('출제년도는 10자 이내로 입력해 주세요. (예: 27)', 'error');
+                return;
+            }
+            if (EXAM_YEARS.includes(value)) {
+                showToast(`'${value}년도' 항목은 이미 등록되어 있습니다.`, 'error');
+                return;
+            }
+            const ok = await saveFilterSettingsToFirestore(SOURCE_ROUNDS, [...EXAM_YEARS, value]);
+            if (ok) {
+                if (input) input.value = '';
+                showToast(`출제년도 '${value}년도'가 추가되어 모든 사용자에게 반영되었습니다.`, 'success');
+            }
+        }
+
+        function handleAdminDeleteRound(roundName) {
+            if (!assertAdminAccess()) return;
+            if (DEFAULT_SOURCE_ROUNDS.includes(roundName)) {
+                showToast('기본 내장 모의고사 회차(1차~5차)는 보호 항목이므로 삭제할 수 없습니다.', 'error');
+                return;
+            }
+            const usedCount = questions.filter(q => (q.source || '') === roundName).length;
+            const extraWarn = usedCount > 0
+                ? ` 현재 이 회차로 분류된 활성 문항이 ${usedCount}개 있습니다. 필터만 제거되며 기존 문제 데이터는 삭제되지 않습니다.`
+                : '';
+            showConfirm(
+                '모의고사 회차 필터 삭제',
+                `'${roundName}' 필터 항목을 삭제하시겠습니까?${extraWarn}`,
+                async () => {
+                    const nextRounds = SOURCE_ROUNDS.filter(r => r !== roundName);
+                    const ok = await saveFilterSettingsToFirestore(nextRounds, EXAM_YEARS);
+                    if (ok) {
+                        showToast(`'${roundName}' 회차 필터가 삭제되었습니다.`);
+                    }
+                }
+            );
+        }
+
+        function handleAdminDeleteYear(yearVal) {
+            if (!assertAdminAccess()) return;
+            if (DEFAULT_EXAM_YEARS.includes(yearVal)) {
+                showToast('기본 내장 출제년도(20~26년도)는 보호 항목이므로 삭제할 수 없습니다.', 'error');
+                return;
+            }
+            const usedCount = questions.filter(q => String(q.year || '') === yearVal).length;
+            const extraWarn = usedCount > 0
+                ? ` 현재 ${yearVal}년도로 분류된 활성 문항이 ${usedCount}개 있습니다. 필터만 제거되며 기존 문제 데이터는 삭제되지 않습니다.`
+                : '';
+            showConfirm(
+                '출제년도 필터 삭제',
+                `'${yearVal}년도' 필터 항목을 삭제하시겠습니까?${extraWarn}`,
+                async () => {
+                    const nextYears = EXAM_YEARS.filter(y => y !== yearVal);
+                    const ok = await saveFilterSettingsToFirestore(SOURCE_ROUNDS, nextYears);
+                    if (ok) {
+                        showToast(`'${yearVal}년도' 필터가 삭제되었습니다.`);
+                    }
+                }
+            );
+        }
+
+        function renderFilterManagerModalBody() {
+            if (!isAdminUser(currentUser)) return;
+            const body = document.getElementById('filter-manager-modal-body');
+            if (!body) return;
+
+            const roundItemsHtml = SOURCE_ROUNDS.map(r => {
+                const isDefault = DEFAULT_SOURCE_ROUNDS.includes(r);
+                const cnt = questions.filter(q => (q.source || '') === r).length;
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${isDefault ? 'border-slate-200 bg-slate-50/70' : 'border-nurion-200 bg-nurion-50/50'}">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(r)}</span>
+                            <span class="text-[11px] font-bold text-slate-400 shrink-0">(${cnt}문항)</span>
+                            ${isDefault
+                                ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold shrink-0"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>기본</span>`
+                                : `<span class="px-1.5 py-0.5 rounded bg-nurion-100 text-nurion-700 text-[10px] font-bold shrink-0">추가됨</span>`
+                            }
+                        </div>
+                        ${isDefault
+                            ? `<span class="text-[10px] font-semibold text-slate-400 shrink-0">보호됨</span>`
+                            : `<button type="button" data-fm-delete-round="${escapeHtml(r)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold shrink-0">삭제</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+
+            const yearItemsHtml = EXAM_YEARS.map(y => {
+                const isDefault = DEFAULT_EXAM_YEARS.includes(y);
+                const cnt = questions.filter(q => String(q.year || '') === y).length;
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${isDefault ? 'border-slate-200 bg-slate-50/70' : 'border-amber-200 bg-amber-50/60'}">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-xs font-extrabold text-slate-800">${escapeHtml(y)}년도</span>
+                            <span class="text-[11px] font-bold text-slate-400">(${cnt}문항)</span>
+                            ${isDefault
+                                ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>기본</span>`
+                                : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">추가됨</span>`
+                            }
+                        </div>
+                        ${isDefault
+                            ? `<span class="text-[10px] font-semibold text-slate-400">보호됨</span>`
+                            : `<button type="button" data-fm-delete-year="${escapeHtml(y)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold">삭제</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+
+            body.innerHTML = `
+                <div class="space-y-5">
+                    <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                                <i class="fa-solid fa-gear text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-extrabold text-lg text-slate-900 flex items-center gap-2">
+                                    <span>모의고사 회차 · 출제년도 필터 관리</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">실시간 반영</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Firestore <code>settings/filters</code>에 저장되어 모든 사용자의 필터·문제 등록 드롭다운에 즉시 반영됩니다.</p>
+                            </div>
+                        </div>
+                        <button id="close-filter-mgr-btn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <!-- 모의고사 회차 관리 -->
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                                <span class="w-5 h-5 rounded-md bg-slate-800 text-white text-[11px] flex items-center justify-center font-bold">1</span>
+                                <span>모의고사 회차 목록 (${SOURCE_ROUNDS.length}개)</span>
+                            </h4>
+                        </div>
+                        <form id="fm-add-round-form" class="flex gap-2">
+                            <input type="text" id="fm-round-input" maxlength="40" placeholder="새 회차 입력 (예: 6차 모의고사, 파이널 모의고사)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-nurion-500">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shrink-0 flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i><span>추가</span>
+                            </button>
+                        </form>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${roundItemsHtml}</div>
+                    </div>
+
+                    <!-- 출제년도 관리 -->
+                    <div class="space-y-3 pt-3 border-t border-slate-100">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                                <span class="w-5 h-5 rounded-md bg-amber-600 text-white text-[11px] flex items-center justify-center font-bold">2</span>
+                                <span>출제년도 목록 (${EXAM_YEARS.length}개)</span>
+                            </h4>
+                        </div>
+                        <form id="fm-add-year-form" class="flex gap-2">
+                            <input type="text" id="fm-year-input" maxlength="10" placeholder="새 출제년도 입력 (예: 27 또는 28)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold shrink-0 flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i><span>추가</span>
+                            </button>
+                        </form>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${yearItemsHtml}</div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400">기본 내장 항목(1~5차, 20~26년도)은 오작동 방지를 위해 보호됩니다.</span>
+                        <button id="done-filter-mgr-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">닫기</button>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('close-filter-mgr-btn').addEventListener('click', closeFilterManagerModal);
+            document.getElementById('done-filter-mgr-btn').addEventListener('click', closeFilterManagerModal);
+            document.getElementById('fm-add-round-form').addEventListener('submit', handleAdminAddRound);
+            document.getElementById('fm-add-year-form').addEventListener('submit', handleAdminAddYear);
+
+            body.querySelectorAll('button[data-fm-delete-round]').forEach(btn => {
+                btn.addEventListener('click', () => handleAdminDeleteRound(btn.dataset.fmDeleteRound));
+            });
+            body.querySelectorAll('button[data-fm-delete-year]').forEach(btn => {
+                btn.addEventListener('click', () => handleAdminDeleteYear(btn.dataset.fmDeleteYear));
+            });
+        }
+
+        // =========================================================================
         // 14. Firestore 개인 동기화 & 비로그인 데이터 병합
         // =========================================================================
         async function syncWrongNoteToCloud(key, data) {
@@ -14515,6 +14922,45 @@
             }
         }
 
+        function stopFilterSettingsListener() {
+            if (filterSettingsUnsubscribe) {
+                try { filterSettingsUnsubscribe(); } catch {}
+                filterSettingsUnsubscribe = null;
+            }
+        }
+
+        function startFilterSettingsListener() {
+            if (!fbDb || !fbMod || appGateState !== 'approved') return;
+            stopFilterSettingsListener();
+
+            const filterRef = fbMod.doc(fbDb, 'settings', 'filters');
+            filterSettingsUnsubscribe = fbMod.onSnapshot(
+                filterRef,
+                (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data() || {};
+                        applyDynamicFilters(data.rounds, data.years);
+                    } else {
+                        applyDynamicFilters(DEFAULT_SOURCE_ROUNDS, DEFAULT_EXAM_YEARS);
+                        // 문서가 아직 없고 관리자 계정이라면 기본값으로 1회 자동 초기화
+                        if (isAdminUser(currentUser)) {
+                            fbMod.setDoc(filterRef, {
+                                rounds: DEFAULT_SOURCE_ROUNDS,
+                                years: DEFAULT_EXAM_YEARS,
+                                updatedAt: fbMod.serverTimestamp(),
+                                updatedAtMs: Date.now(),
+                                updatedBy: currentUser.uid,
+                                updatedByEmail: currentUser.email || ''
+                            }, { merge: true }).catch(err => console.warn('Init settings/filters skipped:', err));
+                        }
+                    }
+                },
+                (err) => {
+                    console.warn('settings/filters snapshot error:', err);
+                }
+            );
+        }
+
         function stopUserApprovalListener() {
             if (userApprovalUnsubscribe) {
                 try { userApprovalUnsubscribe(); } catch {}
@@ -14548,14 +14994,18 @@
         function deactivateApprovedSession() {
             stopUserListeners();
             stopPublicQuestionsListener();
+            stopFilterSettingsListener();
             stopAdminUsersListener();
             approvedSessionUid = null;
             isInitialUserSyncDone = false;
             hasPendingWrites = false;
             addedQuestions = [];
+            SOURCE_ROUNDS = [...DEFAULT_SOURCE_ROUNDS];
+            EXAM_YEARS = [...DEFAULT_EXAM_YEARS];
             currentTab = 'quiz';
             destroyAdminTab();
             destroyMembersTab();
+            destroyFilterManagerModal();
             closePrintExportModal();
             const printRoot = document.getElementById('print-sheet-root');
             if (printRoot) printRoot.innerHTML = '';
@@ -14671,6 +15121,7 @@
             currentUserStatus = 'approved';
             setAppGate('approved');
 
+            loadCachedFilterSettings();
             loadCachedAddedQuestions();
             loadStateFromStorage(user.uid);
             selectedSourceFilter = userProgress.selectedSourceFilter || 'ALL';
@@ -14684,6 +15135,7 @@
             switchTab(currentTab === 'admin' || currentTab === 'members' ? (isAdminUser(user) ? currentTab : 'quiz') : currentTab);
             rebuildQuestionBank(false);
             startPublicQuestionsListener();
+            startFilterSettingsListener();
             if (isAdminUser(user)) {
                 startAdminUsersListener();
             }
@@ -15085,7 +15537,11 @@
                 formLogin.classList.add('hidden');
             });
 
-            // 필터 델리게이션
+            // 필터 델리게이션 & 관리자 필터 관리 버튼
+            document.getElementById('quiz-open-filter-mgr-btn').addEventListener('click', openFilterManagerModal);
+            document.getElementById('filter-manager-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'filter-manager-modal') closeFilterManagerModal();
+            });
             document.getElementById('source-year-pills').addEventListener('click', (e) => {
                 const btn = e.target.closest('button[data-source-filter]');
                 if (btn) selectSourceFilter(btn.dataset.sourceFilter);
@@ -15190,6 +15646,10 @@
 
             // 키보드 단축키 (승인 완료 + 퀴즈 탭 + 모달 닫힘 상태에서만 작동)
             document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !document.getElementById('filter-manager-modal').classList.contains('hidden')) {
+                    closeFilterManagerModal();
+                    return;
+                }
                 if (e.key === 'Escape' && !document.getElementById('print-export-modal').classList.contains('hidden')) {
                     closePrintExportModal();
                     return;
@@ -15198,6 +15658,7 @@
                 if (currentTab !== 'quiz') return;
                 if (!document.getElementById('confirm-modal').classList.contains('hidden')) return;
                 if (!document.getElementById('edit-question-modal').classList.contains('hidden')) return;
+                if (!document.getElementById('filter-manager-modal').classList.contains('hidden')) return;
                 if (!document.getElementById('print-export-modal').classList.contains('hidden')) return;
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
