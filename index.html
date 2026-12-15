@@ -1107,10 +1107,14 @@
                             <input type="checkbox" id="bank-bookmark-only" class="w-3.5 h-3.5 accent-amber-600 rounded">
                             <span>북마크만 보기</span>
                         </label>
-                        <label id="bank-added-only-wrap" class="hidden inline-flex items-center gap-1.5 cursor-pointer bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-lg text-xs font-bold text-violet-800">
-                            <input type="checkbox" id="bank-added-only" class="w-3.5 h-3.5 accent-violet-600 rounded">
-                            <span>추가 문항만 보기</span>
-                        </label>
+                        <select id="bank-admin-scope-filter" class="hidden rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800 focus:outline-none focus:ring-2 focus:ring-violet-400">
+                            <option value="ACTIVE_ALL">전체 활성 문항 (기본+추가)</option>
+                            <option value="ALL_WITH_DELETED">전체 문항 (비활성 포함)</option>
+                            <option value="BUILTIN_ALL">기본 내장 800 (비활성 포함)</option>
+                            <option value="BUILTIN_MODIFIED">수정된 기본 문항만</option>
+                            <option value="ADDED_ALL">관리자 추가 문항만</option>
+                            <option value="DELETED_ALL">비활성화(삭제)된 문항만</option>
+                        </select>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="bank-source-filter" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">
@@ -1143,11 +1147,11 @@
                         <input type="text" id="bank-search" placeholder="키워드 검색..." class="w-44 sm:w-56 rounded-xl border border-slate-300 px-3 py-2 text-xs">
                     </div>
                 </div>
-                <!-- 관리자 전용: 추가 문항 선택 도구 -->
+                <!-- 관리자 전용: 문제 선택 도구 (기본 내장 800 + 추가 문항) -->
                 <div id="bank-admin-bulk-controls" class="hidden flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-extrabold text-[11px]">
-                            <i class="fa-solid fa-shield-halved"></i><span>관리자 일괄 편집</span>
+                            <i class="fa-solid fa-shield-halved"></i><span>관리자 편집 · 일괄 변경</span>
                         </span>
                         <button id="bank-select-all-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-nurion-50 text-slate-700 hover:text-nurion-700 border border-slate-300 hover:border-nurion-300 font-bold transition-colors flex items-center gap-1.5">
                             <i class="fa-regular fa-square-check"></i>
@@ -1159,7 +1163,7 @@
                         </button>
                     </div>
                     <div class="text-[11px] font-bold text-slate-500">
-                        현재 필터 추가 문항 <span id="bank-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="bank-selected-count" class="text-nurion-600">0</span>개
+                        현재 필터 <span id="bank-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="bank-selected-count" class="text-nurion-600">0</span>개
                     </div>
                 </div>
 
@@ -1171,7 +1175,7 @@
                                 <i class="fa-solid fa-layer-group"></i>
                             </span>
                             <span>선택한 <span id="bank-bulk-bar-count" class="text-amber-700 underline underline-offset-2">0</span>개 문항 일괄 작업</span>
-                            <span class="hidden sm:inline text-[11px] font-semibold text-amber-800/80">(Firestore 추가 문항 대상)</span>
+                            <span class="hidden sm:inline text-[11px] font-semibold text-amber-800/80">(기본 내장 오버라이드 + 추가 문항 지원)</span>
                         </div>
                         <button id="bank-bulk-bar-clear-btn" type="button" class="text-xs font-bold text-amber-800 hover:text-amber-950 px-2 py-1 rounded-lg hover:bg-amber-100">
                             선택 해제
@@ -1189,6 +1193,10 @@
                         <button id="bank-bulk-apply-btn" type="button" class="px-4 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5">
                             <i class="fa-solid fa-check-double"></i>
                             <span>선택 문항 일괄 변경</span>
+                        </button>
+                        <button id="bank-bulk-restore-btn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 sm:ml-auto">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>선택 문항 일괄 복구</span>
                         </button>
                         <button id="bank-bulk-delete-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 sm:ml-auto">
                             <i class="fa-solid fa-eye-slash"></i>
@@ -11282,17 +11290,21 @@
         const GUEST_BOOKMARKS_KEY = 'nurion_guest_bookmarks_v1';
         const GUEST_PROGRESS_KEY = 'nurion_guest_progress_v1';
         const ADDED_QUESTIONS_CACHE_KEY = 'nurion_cached_added_questions_v1';
+        const BUILTIN_OVERRIDES_CACHE_KEY = 'nurion_cached_builtin_overrides_v1';
         const FILTERS_CACHE_KEY = 'nurion_cached_settings_filters_v1';
         const CIRCLE_NUMS = ['①', '②', '③', '④', '⑤'];
 
         const BUILTIN_QUESTIONS = ALL_DEFAULT_QUESTIONS.map(q => ({
             ...q,
             isBuiltin: true,
+            isOverridden: false,
             isDeleted: false
         }));
 
+        let builtinOverrides = {};     // Firestore builtin_overrides/{questionId} 맵
+        let effectiveBuiltinQuestions = [...BUILTIN_QUESTIONS]; // 오버라이드 반영된 기본 800문항 전체 (비활성 포함)
         let addedQuestions = [];       // Firestore added_questions 전체 (isDeleted 포함)
-        let questions = [...BUILTIN_QUESTIONS]; // 현재 활성 문제 (기본 800 + 활성 추가문제)
+        let questions = [...BUILTIN_QUESTIONS]; // 현재 활성 문제 (활성 추가 + 활성 기본 800)
         let questionLookup = new Map(); // ID 기준 전체 조회용 (비활성화 문항 포함 -> 학습 이력 보존)
 
         let wrongNotes = {};
@@ -11330,6 +11342,7 @@
         let currentUserStatus = null;
         let approvedSessionUid = null;
         let publicUnsubscribe = null;
+        let builtinOverridesUnsubscribe = null;
         let filterSettingsUnsubscribe = null;
         let userApprovalUnsubscribe = null;
         let adminUsersUnsubscribe = null;
@@ -11430,32 +11443,71 @@
         }
 
         // =========================================================================
-        // 5. 문제 은행 통합 및 인덱스 재구성
+        // 5. 문제 은행 통합 및 인덱스 재구성 (기본 800 + builtin_overrides + added_questions)
         // =========================================================================
+        function applyBuiltinOverride(baseQ, ov) {
+            if (!ov || typeof ov !== 'object') {
+                return { ...baseQ, isBuiltin: true, isOverridden: false, isDeleted: false };
+            }
+            const merged = { ...baseQ };
+            if (ov.subject !== undefined) merged.subject = ov.subject;
+            if (ov.field !== undefined) merged.field = ov.field;
+            if (ov.domain !== undefined) merged.domain = ov.domain;
+            else if (ov.area !== undefined) merged.domain = ov.area;
+            if (ov.source !== undefined) merged.source = ov.source;
+            else if (ov.round !== undefined) merged.source = ov.round;
+            if (ov.year !== undefined) merged.year = String(ov.year ?? '');
+            if (ov.origin !== undefined) merged.origin = ov.origin;
+            if (ov.q !== undefined) merged.q = ov.q;
+            else if (ov.question !== undefined) merged.q = ov.question;
+            if (Array.isArray(ov.opts) && ov.opts.length === 5) merged.opts = ov.opts;
+            else if (Array.isArray(ov.options) && ov.options.length === 5) merged.opts = ov.options;
+            if (ov.ans !== undefined && Number.isInteger(Number(ov.ans))) merged.ans = Number(ov.ans);
+            else if (ov.answer !== undefined && Number.isInteger(Number(ov.answer))) merged.ans = Number(ov.answer);
+            if (ov.exp !== undefined) merged.exp = ov.exp;
+            else if (ov.explanation !== undefined) merged.exp = ov.explanation;
+
+            const isDeleted = ov.isDeleted !== undefined
+                ? Boolean(ov.isDeleted)
+                : (ov.disabled !== undefined ? Boolean(ov.disabled) : false);
+
+            return {
+                ...merged,
+                id: baseQ.id, // 기본 내장 800문항 고유 ID 절대 보존
+                isBuiltin: true,
+                isOverridden: true,
+                isDeleted,
+                updatedAtMs: Number(ov.updatedAtMs) || 0
+            };
+        }
+
         function rebuildQuestionBank(preserveQuizSession = true) {
+            effectiveBuiltinQuestions = BUILTIN_QUESTIONS.map(q =>
+                applyBuiltinOverride(q, builtinOverrides[qKey(q.id)])
+            );
+
             const map = new Map();
-            BUILTIN_QUESTIONS.forEach(q => {
+            effectiveBuiltinQuestions.forEach(q => {
                 map.set(qKey(q.id), q);
             });
             addedQuestions.forEach(q => {
-                map.set(qKey(q.id), { ...q, isBuiltin: false });
+                map.set(qKey(q.id), { ...q, isBuiltin: false, isOverridden: false });
             });
             questionLookup = map;
 
             const activeAdded = addedQuestions
                 .filter(q => !q.isDeleted)
                 .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+            const activeBuiltin = effectiveBuiltinQuestions.filter(q => !q.isDeleted);
 
-            const activeAddedIdSet = new Set(activeAdded.map(q => qKey(q.id)));
-            const allAddedIdSet = new Set(addedQuestions.map(q => qKey(q.id)));
             bankSelectedIds.forEach(id => {
-                if (!activeAddedIdSet.has(id)) bankSelectedIds.delete(id);
+                if (!questionLookup.has(id)) bankSelectedIds.delete(id);
             });
             adminSelectedIds.forEach(id => {
-                if (!allAddedIdSet.has(id)) adminSelectedIds.delete(id);
+                if (!questionLookup.has(id)) adminSelectedIds.delete(id);
             });
 
-            questions = [...activeAdded, ...BUILTIN_QUESTIONS];
+            questions = [...activeAdded, ...activeBuiltin];
 
             updateHeaderBadges();
             renderTaxonomyFilters();
@@ -11488,6 +11540,23 @@
         function saveCachedAddedQuestions() {
             try {
                 localStorage.setItem(ADDED_QUESTIONS_CACHE_KEY, JSON.stringify(addedQuestions));
+            } catch (e) {
+                // 용량 초과 시 무시
+            }
+        }
+
+        function loadCachedBuiltinOverrides() {
+            const cached = safeJsonParse(localStorage.getItem(BUILTIN_OVERRIDES_CACHE_KEY), {});
+            if (cached && typeof cached === 'object' && !Array.isArray(cached)) {
+                builtinOverrides = cached;
+            } else {
+                builtinOverrides = {};
+            }
+        }
+
+        function saveCachedBuiltinOverrides() {
+            try {
+                localStorage.setItem(BUILTIN_OVERRIDES_CACHE_KEY, JSON.stringify(builtinOverrides));
             } catch (e) {
                 // 용량 초과 시 무시
             }
@@ -11811,7 +11880,7 @@
             const navAdmin = document.getElementById('nav-admin');
             const navMembers = document.getElementById('nav-members');
             const bankAdminBtn = document.getElementById('bank-admin-shortcut-btn');
-            const bankAddedOnlyWrap = document.getElementById('bank-added-only-wrap');
+            const bankAdminScopeFilter = document.getElementById('bank-admin-scope-filter');
             const bankAdminBulkControls = document.getElementById('bank-admin-bulk-controls');
             const bankBulkActionBar = document.getElementById('bank-bulk-action-bar');
             const quizFilterMgrBtn = document.getElementById('quiz-open-filter-mgr-btn');
@@ -11821,13 +11890,14 @@
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
-                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.add('hidden');
+                if (bankAdminScopeFilter) {
+                    bankAdminScopeFilter.classList.add('hidden');
+                    bankAdminScopeFilter.value = 'ACTIVE_ALL';
+                }
                 if (bankAdminBulkControls) bankAdminBulkControls.classList.add('hidden');
                 if (bankBulkActionBar) bankBulkActionBar.classList.add('hidden');
                 bankSelectedIds.clear();
                 adminSelectedIds.clear();
-                const bankAddedChk = document.getElementById('bank-added-only');
-                if (bankAddedChk) bankAddedChk.checked = false;
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 destroyAdminTab();
                 destroyMembersTab();
@@ -11853,7 +11923,7 @@
                 navAdmin.classList.remove('hidden');
                 if (navMembers) navMembers.classList.remove('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.remove('hidden');
-                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.remove('hidden');
+                if (bankAdminScopeFilter) bankAdminScopeFilter.classList.remove('hidden');
                 if (bankAdminBulkControls) bankAdminBulkControls.classList.remove('hidden');
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.remove('hidden');
                 syncAllDynamicFilterDropdowns();
@@ -11862,13 +11932,14 @@
                 navAdmin.classList.add('hidden');
                 if (navMembers) navMembers.classList.add('hidden');
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
-                if (bankAddedOnlyWrap) bankAddedOnlyWrap.classList.add('hidden');
+                if (bankAdminScopeFilter) {
+                    bankAdminScopeFilter.classList.add('hidden');
+                    bankAdminScopeFilter.value = 'ACTIVE_ALL';
+                }
                 if (bankAdminBulkControls) bankAdminBulkControls.classList.add('hidden');
                 if (bankBulkActionBar) bankBulkActionBar.classList.add('hidden');
                 bankSelectedIds.clear();
                 adminSelectedIds.clear();
-                const bankAddedChk = document.getElementById('bank-added-only');
-                if (bankAddedChk) bankAddedChk.checked = false;
                 if (quizFilterMgrBtn) quizFilterMgrBtn.classList.add('hidden');
                 if (currentTab === 'admin' || currentTab === 'members') switchTab('quiz');
                 destroyAdminTab();
@@ -12693,6 +12764,7 @@
             [
                 'bank-bulk-apply-btn',
                 'bank-bulk-delete-btn',
+                'bank-bulk-restore-btn',
                 'admin-bulk-edit-apply-btn',
                 'admin-bulk-edit-delete-btn',
                 'admin-bulk-edit-restore-btn'
@@ -12706,10 +12778,11 @@
             if (!assertAdminAccess()) return;
             if (isBulkMutationRunning) return;
 
-            const addedIdSet = new Set(addedQuestions.map(q => qKey(q.id)));
-            const targetIds = [...new Set(Array.from(ids || []).map(qKey))].filter(id => addedIdSet.has(id));
-            if (targetIds.length === 0) {
-                showToast('일괄 변경할 Firestore 추가 문항을 1개 이상 선택해 주세요.', 'error');
+            const targets = [...new Set(Array.from(ids || []).map(qKey))]
+                .map(id => questionLookup.get(id))
+                .filter(Boolean);
+            if (targets.length === 0) {
+                showToast('일괄 변경할 문항을 1개 이상 선택해 주세요.', 'error');
                 return;
             }
 
@@ -12719,6 +12792,12 @@
                 showToast('변경할 모의고사 회차 또는 출제년도를 선택해 주세요.', 'error');
                 return;
             }
+
+            const builtinCnt = targets.filter(q => q.isBuiltin).length;
+            const addedCnt = targets.length - builtinCnt;
+            const scopeDetail = builtinCnt > 0 && addedCnt > 0
+                ? ` (기본 내장 ${builtinCnt} · 추가 ${addedCnt})`
+                : (builtinCnt > 0 ? ` (기본 내장 ${builtinCnt}개 · builtin_overrides 저장)` : ` (추가 문항 ${addedCnt}개)`);
 
             const changeDesc = [];
             if (changeRound) {
@@ -12730,17 +12809,18 @@
 
             showConfirm(
                 '선택 문항 일괄 변경',
-                `선택한 ${targetIds.length}개 문항의 회차/년도를 변경하시겠습니까?\n• ${changeDesc.join('\n• ')}\n\n(문제 지문·보기·정답·해설·ID는 안전하게 유지됩니다.)`,
+                `선택한 ${targets.length}개 문항${scopeDetail}의 회차/년도를 변경하시겠습니까?\n• ${changeDesc.join('\n• ')}\n\n(문제 지문·보기·정답·해설·원본 ID는 안전하게 유지됩니다.)`,
                 async () => {
                     if (!assertAdminAccess() || isBulkMutationRunning) return;
                     isBulkMutationRunning = true;
                     setBulkActionButtonsDisabled(true);
                     try {
                         const now = Date.now();
-                        for (let i = 0; i < targetIds.length; i += 400) {
-                            const chunk = targetIds.slice(i, i + 400);
+                        for (let i = 0; i < targets.length; i += 400) {
+                            const chunk = targets.slice(i, i + 400);
                             const batch = fbMod.writeBatch(fbDb);
-                            chunk.forEach(docId => {
+                            chunk.forEach(item => {
+                                const docId = qKey(item.id);
                                 const patch = {
                                     updatedAtMs: now,
                                     updatedAt: fbMod.serverTimestamp(),
@@ -12748,15 +12828,24 @@
                                 };
                                 if (changeRound) patch.source = roundVal;
                                 if (changeYear) patch.year = yearVal;
-                                batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+
+                                if (item.isBuiltin) {
+                                    batch.set(
+                                        fbMod.doc(fbDb, 'builtin_overrides', docId),
+                                        { id: docId, ...patch },
+                                        { merge: true }
+                                    );
+                                } else {
+                                    batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                                }
                             });
                             await batch.commit();
                         }
-                        if (typeof onSuccess === 'function') onSuccess(targetIds.length);
-                        showToast(`선택한 ${targetIds.length}개 문항의 회차/년도가 일괄 변경되었습니다!`, 'success');
+                        if (typeof onSuccess === 'function') onSuccess(targets.length);
+                        showToast(`선택한 ${targets.length}개 문항의 회차/년도가 일괄 변경되었습니다!`, 'success');
                     } catch (err) {
-                        console.error('Bulk update added_questions error:', err);
-                        showToast(`일괄 변경 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다.' : err.message}`, 'error');
+                        console.error('Bulk update questions error:', err);
+                        showToast(`일괄 변경 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
                     } finally {
                         isBulkMutationRunning = false;
                         setBulkActionButtonsDisabled(false);
@@ -12769,22 +12858,19 @@
             if (!assertAdminAccess()) return;
             if (isBulkMutationRunning) return;
 
-            const addedMap = new Map(addedQuestions.map(q => [qKey(q.id), q]));
-            const targetIds = [...new Set(Array.from(ids || []).map(qKey))].filter(id => {
-                const item = addedMap.get(id);
-                if (!item) return false;
-                return restore ? Boolean(item.isDeleted) : !item.isDeleted;
-            });
+            const targets = [...new Set(Array.from(ids || []).map(qKey))]
+                .map(id => questionLookup.get(id))
+                .filter(item => item && (restore ? Boolean(item.isDeleted) : !item.isDeleted));
 
-            if (targetIds.length === 0) {
-                showToast(restore ? '복구할 비활성화 문항이 선택되지 않았습니다.' : '비활성화할 활성 추가 문항을 1개 이상 선택해 주세요.', 'error');
+            if (targets.length === 0) {
+                showToast(restore ? '복구할 비활성화 문항이 선택되지 않았습니다.' : '비활성화할 활성 문항을 1개 이상 선택해 주세요.', 'error');
                 return;
             }
 
             const title = restore ? '선택 문항 일괄 복구' : '선택 문항 일괄 비활성화 (소프트 삭제)';
             const msg = restore
-                ? `선택한 ${targetIds.length}개 문항을 다시 활성화하시겠습니까? 모든 사용자에게 즉시 다시 노출됩니다.`
-                : `선택한 ${targetIds.length}개 문항을 일괄 비활성화(삭제)하시겠습니까?\n공용 문제 목록에서 숨겨지며, 기존 사용자의 오답 노트·풀이 이력은 ID 기준으로 안전하게 보존됩니다.`;
+                ? `선택한 ${targets.length}개 문항을 다시 활성화하시겠습니까? 모든 사용자에게 즉시 다시 노출됩니다.`
+                : `선택한 ${targets.length}개 문항을 일괄 비활성화(삭제)하시겠습니까?\n공용 문제 목록에서 숨겨지며, 기존 사용자의 오답 노트·풀이 이력은 ID 기준으로 안전하게 보존됩니다.`;
 
             showConfirm(title, msg, async () => {
                 if (!assertAdminAccess() || isBulkMutationRunning) return;
@@ -12792,10 +12878,11 @@
                 setBulkActionButtonsDisabled(true);
                 try {
                     const now = Date.now();
-                    for (let i = 0; i < targetIds.length; i += 400) {
-                        const chunk = targetIds.slice(i, i + 400);
+                    for (let i = 0; i < targets.length; i += 400) {
+                        const chunk = targets.slice(i, i + 400);
                         const batch = fbMod.writeBatch(fbDb);
-                        chunk.forEach(docId => {
+                        chunk.forEach(item => {
+                            const docId = qKey(item.id);
                             const patch = restore
                                 ? {
                                     isDeleted: false,
@@ -12811,20 +12898,29 @@
                                     updatedAt: fbMod.serverTimestamp(),
                                     deletedBy: currentUser.uid
                                 };
-                            batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+
+                            if (item.isBuiltin) {
+                                batch.set(
+                                    fbMod.doc(fbDb, 'builtin_overrides', docId),
+                                    { id: docId, ...patch },
+                                    { merge: true }
+                                );
+                            } else {
+                                batch.update(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                            }
                         });
                         await batch.commit();
                     }
-                    if (typeof onSuccess === 'function') onSuccess(targetIds.length);
+                    if (typeof onSuccess === 'function') onSuccess(targets.length);
                     showToast(
                         restore
-                            ? `선택한 ${targetIds.length}개 문항이 일괄 복구되었습니다.`
-                            : `선택한 ${targetIds.length}개 문항이 일괄 비활성화(삭제)되었습니다. (기존 학습 기록 보존)`,
+                            ? `선택한 ${targets.length}개 문항이 일괄 복구되었습니다.`
+                            : `선택한 ${targets.length}개 문항이 일괄 비활성화(삭제)되었습니다. (기존 학습 기록 보존)`,
                         restore ? 'success' : 'info'
                     );
                 } catch (err) {
                     console.error('Bulk soft-delete/restore error:', err);
-                    showToast(`일괄 처리 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다.' : err.message}`, 'error');
+                    showToast(`일괄 처리 실패: ${err.code === 'permission-denied' ? '관리자 쓰기 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
                 } finally {
                     isBulkMutationRunning = false;
                     setBulkActionButtonsDisabled(false);
@@ -12836,18 +12932,18 @@
             const adminOk = isAdminUser(currentUser);
             const controls = document.getElementById('bank-admin-bulk-controls');
             const bar = document.getElementById('bank-bulk-action-bar');
-            const addedWrap = document.getElementById('bank-added-only-wrap');
+            const scopeFilter = document.getElementById('bank-admin-scope-filter');
             if (!controls || !bar) return;
 
             if (!adminOk) {
                 controls.classList.add('hidden');
                 bar.classList.add('hidden');
-                if (addedWrap) addedWrap.classList.add('hidden');
+                if (scopeFilter) scopeFilter.classList.add('hidden');
                 return;
             }
 
             controls.classList.remove('hidden');
-            if (addedWrap) addedWrap.classList.remove('hidden');
+            if (scopeFilter) scopeFilter.classList.remove('hidden');
 
             const editableCount = bankCurrentFilteredAddedIds.length;
             const selectedTotal = bankSelectedIds.size;
@@ -12860,6 +12956,8 @@
             const selectAllBtn = document.getElementById('bank-select-all-btn');
             const selectAllLabel = document.getElementById('bank-select-all-label');
             const clearBtn = document.getElementById('bank-clear-selection-btn');
+            const deleteBtn = document.getElementById('bank-bulk-delete-btn');
+            const restoreBtn = document.getElementById('bank-bulk-restore-btn');
 
             if (editCountEl) editCountEl.textContent = editableCount;
             if (selCountEl) selCountEl.textContent = selectedTotal;
@@ -12879,12 +12977,25 @@
                 clearBtn.classList.toggle('hidden', selectedTotal === 0);
             }
             bar.classList.toggle('hidden', selectedTotal === 0);
+
+            if (deleteBtn && restoreBtn) {
+                let hasActive = false;
+                let hasDeleted = false;
+                bankSelectedIds.forEach(id => {
+                    const item = questionLookup.get(id);
+                    if (!item) return;
+                    if (item.isDeleted) hasDeleted = true;
+                    else hasActive = true;
+                });
+                deleteBtn.classList.toggle('hidden', !hasActive);
+                restoreBtn.classList.toggle('hidden', !hasDeleted);
+            }
         }
 
         function toggleBankSelectAll() {
             if (!assertAdminAccess()) return;
             if (bankCurrentFilteredAddedIds.length === 0) {
-                showToast('현재 필터 목록에 선택할 수 있는 추가 문항이 없습니다.', 'error');
+                showToast('현재 필터 목록에 선택할 수 있는 문항이 없습니다.', 'error');
                 return;
             }
             const allSelected = bankCurrentFilteredAddedIds.every(id => bankSelectedIds.has(id));
@@ -12916,12 +13027,17 @@
                 chk.checked = isSel;
                 const card = chk.closest('[data-bank-card]');
                 if (card) {
+                    const isDeleted = card.dataset.bankDeleted === '1';
                     card.classList.toggle('border-nurion-400', isSel);
-                    card.classList.toggle('bg-nurion-50/40', isSel);
                     card.classList.toggle('ring-1', isSel);
                     card.classList.toggle('ring-nurion-300', isSel);
-                    card.classList.toggle('border-slate-200', !isSel);
-                    card.classList.toggle('bg-slate-50/40', !isSel);
+                    if (!isDeleted) {
+                        card.classList.toggle('bg-nurion-50/40', isSel);
+                        card.classList.toggle('border-slate-200', !isSel);
+                        card.classList.toggle('bg-slate-50/40', !isSel);
+                    } else {
+                        card.classList.toggle('border-rose-200', !isSel);
+                    }
                 }
             });
         }
@@ -12933,12 +13049,27 @@
             const field = document.getElementById('bank-field-filter').value;
             const statusFilter = document.getElementById('bank-status-filter').value;
             const bookmarkOnly = document.getElementById('bank-bookmark-only').checked;
-            const addedOnly = adminOk && Boolean(document.getElementById('bank-added-only')?.checked);
+            const adminScope = adminOk ? (document.getElementById('bank-admin-scope-filter')?.value || 'ACTIVE_ALL') : 'ACTIVE_ALL';
             const keyword = document.getElementById('bank-search').value.trim().toLowerCase();
 
-            const filtered = questions.filter(q => {
+            let basePool = questions;
+            if (adminOk) {
+                const sortedAdded = [...addedQuestions].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+                if (adminScope === 'ALL_WITH_DELETED') {
+                    basePool = [...sortedAdded, ...effectiveBuiltinQuestions];
+                } else if (adminScope === 'BUILTIN_ALL') {
+                    basePool = effectiveBuiltinQuestions;
+                } else if (adminScope === 'BUILTIN_MODIFIED') {
+                    basePool = effectiveBuiltinQuestions.filter(q => q.isOverridden);
+                } else if (adminScope === 'ADDED_ALL') {
+                    basePool = sortedAdded;
+                } else if (adminScope === 'DELETED_ALL') {
+                    basePool = [...sortedAdded.filter(q => q.isDeleted), ...effectiveBuiltinQuestions.filter(q => q.isDeleted)];
+                }
+            }
+
+            const filtered = basePool.filter(q => {
                 const key = qKey(q.id);
-                if (addedOnly && q.isBuiltin) return false;
                 if (!matchesSourceFilter(q, srcFilter)) return false;
                 if (sub !== 'ALL' && q.subject !== sub) return false;
                 if (field !== 'ALL' && q.field !== field) return false;
@@ -12952,14 +13083,14 @@
                 }
 
                 if (keyword) {
-                    const hay = `${q.source || ''} ${q.year || ''} ${q.subject} ${q.field} ${q.domain} ${q.q} ${(q.opts || []).join(' ')} ${q.exp}`.toLowerCase();
+                    const hay = `${q.id} ${q.source || ''} ${q.year || ''} ${q.subject} ${q.field} ${q.domain} ${q.q} ${(q.opts || []).join(' ')} ${q.exp}`.toLowerCase();
                     if (!hay.includes(keyword)) return false;
                 }
                 return true;
             });
 
             bankCurrentFilteredAddedIds = adminOk
-                ? filtered.filter(q => !q.isBuiltin).map(q => qKey(q.id))
+                ? filtered.map(q => qKey(q.id))
                 : [];
 
             document.getElementById('bank-filtered-count').textContent = filtered.length;
@@ -12978,11 +13109,14 @@
                 const hist = solvedHistory[key];
                 const ansNum = CIRCLE_NUMS[q.ans] || '';
                 const ansOpt = q.opts?.[q.ans] || '';
-                const canSelect = adminOk && !q.isBuiltin;
+                const canSelect = adminOk;
                 const isSelected = canSelect && bankSelectedIds.has(key);
+                const cardClass = isSelected
+                    ? (q.isDeleted ? 'border-nurion-400 bg-rose-50/40 ring-1 ring-nurion-300' : 'border-nurion-400 bg-nurion-50/40 ring-1 ring-nurion-300')
+                    : (q.isDeleted ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/40');
 
                 return `
-                    <div data-bank-card="${escapeHtml(key)}" class="p-4 rounded-xl border ${isSelected ? 'border-nurion-400 bg-nurion-50/40 ring-1 ring-nurion-300' : 'border-slate-200 bg-slate-50/40'} transition-colors">
+                    <div data-bank-card="${escapeHtml(key)}" data-bank-deleted="${q.isDeleted ? '1' : '0'}" class="p-4 rounded-xl border ${cardClass} transition-colors">
                         <div class="flex items-start gap-3">
                             ${canSelect ? `
                                 <label class="pt-0.5 cursor-pointer shrink-0 flex items-center" title="일괄 변경 대상 선택">
@@ -12996,13 +13130,39 @@
                                         <span class="px-2 py-0.5 rounded bg-nurion-50 text-nurion-700 text-[11px] font-extrabold border border-nurion-200">${escapeHtml(q.subject)}</span>
                                         <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
                                         <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
-                                        ${!q.isBuiltin ? `<span class="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold border border-violet-200">추가 문항</span>` : ''}
+                                        ${q.isBuiltin
+                                            ? (adminOk ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">기본 내장 #${escapeHtml(key)}</span>` : '')
+                                            : `<span class="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold border border-violet-200">추가 문항</span>`
+                                        }
+                                        ${adminOk && q.isBuiltin && q.isOverridden ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold border border-amber-300">수정됨</span>` : ''}
+                                        ${adminOk && q.isDeleted ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">비활성화됨</span>` : ''}
                                         ${hist && hist.attempts > 0 ? `<span class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-bold">풀이 ${hist.attempts}회</span>` : ''}
                                         <span class="text-[11px] text-slate-400">${escapeHtml(q.origin || '')}</span>
                                     </div>
-                                    <button type="button" data-action="bookmark" data-qid="${escapeHtml(key)}" class="text-xs px-2 py-1 rounded-lg border ${isBm ? 'border-amber-300 bg-amber-50 text-amber-600' : 'border-slate-200 bg-white text-slate-400 hover:text-amber-600'}" title="북마크">
-                                        <i class="fa-${isBm ? 'solid' : 'regular'} fa-bookmark"></i>
-                                    </button>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        ${adminOk ? `
+                                            <button type="button" data-bank-admin-action="edit" data-qid="${escapeHtml(key)}" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-[11px] font-bold">
+                                                <i class="fa-solid fa-pen-to-square mr-1"></i>수정
+                                            </button>
+                                            ${q.isDeleted ? `
+                                                <button type="button" data-bank-admin-action="restore" data-qid="${escapeHtml(key)}" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">
+                                                    <i class="fa-solid fa-rotate-left mr-1"></i>복구
+                                                </button>
+                                            ` : `
+                                                <button type="button" data-bank-admin-action="soft-delete" data-qid="${escapeHtml(key)}" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-[11px] font-bold">
+                                                    <i class="fa-solid fa-eye-slash mr-1"></i>비활성화
+                                                </button>
+                                            `}
+                                            ${q.isBuiltin && q.isOverridden ? `
+                                                <button type="button" data-bank-admin-action="revert-builtin" data-qid="${escapeHtml(key)}" class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 text-[11px] font-bold" title="Firestore 오버라이드 삭제 후 코드 원본 복원">
+                                                    <i class="fa-solid fa-clock-rotate-left mr-1"></i>원본 복원
+                                                </button>
+                                            ` : ''}
+                                        ` : ''}
+                                        <button type="button" data-action="bookmark" data-qid="${escapeHtml(key)}" class="text-xs px-2 py-1 rounded-lg border ${isBm ? 'border-amber-300 bg-amber-50 text-amber-600' : 'border-slate-200 bg-white text-slate-400 hover:text-amber-600'}" title="북마크">
+                                            <i class="fa-${isBm ? 'solid' : 'regular'} fa-bookmark"></i>
+                                        </button>
+                                    </div>
                                 </div>
                                 <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
                                 <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
@@ -13647,7 +13807,8 @@
             if (!isAdminUser(currentUser)) return;
             const sec = document.getElementById('tab-admin');
             const activeAddedCount = addedQuestions.filter(q => !q.isDeleted).length;
-            const deletedAddedCount = addedQuestions.filter(q => q.isDeleted).length;
+            const modifiedBuiltinCount = effectiveBuiltinQuestions.filter(q => q.isOverridden).length;
+            const deletedTotalCount = addedQuestions.filter(q => q.isDeleted).length + effectiveBuiltinQuestions.filter(q => q.isDeleted).length;
 
             sec.innerHTML = `
                 <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-xs space-y-4">
@@ -13658,7 +13819,7 @@
                                 <span>관리자 전용 공용 문제 관리</span>
                                 <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">인증됨: ${escapeHtml(currentUser.email)}</span>
                             </h2>
-                            <p class="text-xs text-slate-500 mt-0.5">등록·수정·비활성화된 문항은 Firestore <code>added_questions</code> 컬렉션에 저장되어 모든 사용자에게 실시간 반영됩니다.</p>
+                            <p class="text-xs text-slate-500 mt-0.5">추가 문항(<code>added_questions</code>) 및 기본 800문항 오버라이드(<code>builtin_overrides</code>)가 Firestore에 저장되어 모든 사용자에게 실시간 반영됩니다.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <button id="admin-open-filter-mgr-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
@@ -13682,7 +13843,7 @@
                             <div id="admin-kpi-total" class="text-xl font-extrabold text-slate-900 mt-0.5">${questions.length}</div>
                         </div>
                         <div class="bg-nurion-50 border border-nurion-200 rounded-xl p-3">
-                            <div class="text-[11px] font-bold text-nurion-700">기본 내장 문항</div>
+                            <div class="text-[11px] font-bold text-nurion-700">기본 내장 (수정 <span id="admin-kpi-builtin-mod">${modifiedBuiltinCount}</span>)</div>
                             <div class="text-xl font-extrabold text-nurion-700 mt-0.5">${BUILTIN_QUESTIONS.length}</div>
                         </div>
                         <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
@@ -13691,7 +13852,7 @@
                         </div>
                         <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
                             <div class="text-[11px] font-bold text-rose-700">비활성화(삭제됨)</div>
-                            <div id="admin-kpi-deleted" class="text-xl font-extrabold text-rose-700 mt-0.5">${deletedAddedCount}</div>
+                            <div id="admin-kpi-deleted" class="text-xl font-extrabold text-rose-700 mt-0.5">${deletedTotalCount}</div>
                         </div>
                     </div>
                 </div>
@@ -13817,7 +13978,8 @@
                                 <option value="ADDED_ACTIVE">관리자 추가 (활성)</option>
                                 <option value="ADDED_DELETED">비활성화됨 (삭제)</option>
                                 <option value="ALL">전체 (기본 800 + 추가)</option>
-                                <option value="BUILTIN">기본 800문항 (읽기전용)</option>
+                                <option value="BUILTIN">기본 내장 800문항 (편집 가능)</option>
+                                <option value="BUILTIN_MODIFIED">수정된 기본 내장 문항만</option>
                             </select>
                             <select id="admin-list-source" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">
                                 <option value="ALL">전체 회차·연도</option>
@@ -13844,7 +14006,7 @@
                             </button>
                         </div>
                         <div class="text-[11px] font-bold text-slate-500">
-                            현재 필터 추가 문항 <span id="admin-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="admin-selected-count" class="text-nurion-600">0</span>개
+                            현재 필터 <span id="admin-editable-count" class="text-slate-800">0</span>개 · 선택됨 <span id="admin-selected-count" class="text-nurion-600">0</span>개
                         </div>
                     </div>
 
@@ -13984,6 +14146,7 @@
                 if (action === 'edit') openAdminEditModal(qid);
                 if (action === 'soft-delete') handleAdminSoftDelete(qid);
                 if (action === 'restore') handleAdminRestore(qid);
+                if (action === 'revert-builtin') handleAdminRevertBuiltin(qid);
                 if (action === 'load-more') {
                     adminRenderState.displayLimit += 80;
                     renderAdminList();
@@ -14030,11 +14193,10 @@
             bar.classList.toggle('hidden', selectedTotal === 0);
 
             if (deleteBtn && restoreBtn) {
-                const addedMap = new Map(addedQuestions.map(q => [qKey(q.id), q]));
                 let hasActive = false;
                 let hasDeleted = false;
                 adminSelectedIds.forEach(id => {
-                    const item = addedMap.get(id);
+                    const item = questionLookup.get(id);
                     if (!item) return;
                     if (item.isDeleted) hasDeleted = true;
                     else hasActive = true;
@@ -14047,7 +14209,7 @@
         function toggleAdminSelectAll() {
             if (!assertAdminAccess()) return;
             if (adminCurrentFilteredAddedIds.length === 0) {
-                showToast('현재 필터 목록에 선택할 수 있는 추가 문항이 없습니다.', 'error');
+                showToast('현재 필터 목록에 선택할 수 있는 문항이 없습니다.', 'error');
                 return;
             }
             const allSelected = adminCurrentFilteredAddedIds.every(id => adminSelectedIds.has(id));
@@ -14100,16 +14262,24 @@
             const kpiTotal = document.getElementById('admin-kpi-total');
             const kpiAdded = document.getElementById('admin-kpi-added');
             const kpiDeleted = document.getElementById('admin-kpi-deleted');
+            const kpiBuiltinMod = document.getElementById('admin-kpi-builtin-mod');
             if (kpiTotal) kpiTotal.textContent = questions.length;
             if (kpiAdded) kpiAdded.textContent = addedQuestions.filter(q => !q.isDeleted).length;
-            if (kpiDeleted) kpiDeleted.textContent = addedQuestions.filter(q => q.isDeleted).length;
+            if (kpiDeleted) kpiDeleted.textContent = addedQuestions.filter(q => q.isDeleted).length + effectiveBuiltinQuestions.filter(q => q.isDeleted).length;
+            if (kpiBuiltinMod) kpiBuiltinMod.textContent = effectiveBuiltinQuestions.filter(q => q.isOverridden).length;
 
             let pool = [];
             const st = adminRenderState.statusFilter;
             if (st === 'ADDED_ACTIVE') pool = addedQuestions.filter(q => !q.isDeleted).sort((a,b) => (b.createdAtMs||0)-(a.createdAtMs||0));
-            else if (st === 'ADDED_DELETED') pool = addedQuestions.filter(q => q.isDeleted).sort((a,b) => (b.updatedAtMs||0)-(a.updatedAtMs||0));
-            else if (st === 'BUILTIN') pool = BUILTIN_QUESTIONS;
-            else pool = [...addedQuestions.sort((a,b) => (b.createdAtMs||0)-(a.createdAtMs||0)), ...BUILTIN_QUESTIONS];
+            else if (st === 'ADDED_DELETED') {
+                pool = [
+                    ...addedQuestions.filter(q => q.isDeleted),
+                    ...effectiveBuiltinQuestions.filter(q => q.isDeleted)
+                ].sort((a,b) => (b.updatedAtMs||0)-(a.updatedAtMs||0));
+            }
+            else if (st === 'BUILTIN') pool = effectiveBuiltinQuestions;
+            else if (st === 'BUILTIN_MODIFIED') pool = effectiveBuiltinQuestions.filter(q => q.isOverridden).sort((a,b) => (b.updatedAtMs||0)-(a.updatedAtMs||0));
+            else pool = [...[...addedQuestions].sort((a,b) => (b.createdAtMs||0)-(a.createdAtMs||0)), ...effectiveBuiltinQuestions];
 
             const kw = adminRenderState.search.trim().toLowerCase();
             const filtered = pool.filter(q => {
@@ -14122,7 +14292,7 @@
                 return true;
             });
 
-            adminCurrentFilteredAddedIds = filtered.filter(q => !q.isBuiltin).map(q => qKey(q.id));
+            adminCurrentFilteredAddedIds = filtered.map(q => qKey(q.id));
             document.getElementById('admin-filtered-count').textContent = filtered.length;
             updateAdminBulkUI();
 
@@ -14136,19 +14306,16 @@
                 const key = qKey(q.id);
                 const ansNum = CIRCLE_NUMS[q.ans] || '';
                 const ansOpt = q.opts?.[q.ans] || '';
-                const canSelect = !q.isBuiltin;
-                const isSelected = canSelect && adminSelectedIds.has(key);
+                const isSelected = adminSelectedIds.has(key);
                 const cardClass = isSelected
                     ? (q.isDeleted ? 'border-nurion-400 bg-rose-50/40 ring-1 ring-nurion-400' : 'border-nurion-400 bg-nurion-50/40 ring-1 ring-nurion-400')
                     : (q.isDeleted ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/40');
                 return `
                     <div data-admin-card="${escapeHtml(key)}" data-admin-deleted="${q.isDeleted ? '1' : '0'}" class="p-4 rounded-xl border ${cardClass} transition-colors">
                         <div class="flex items-start gap-3">
-                            ${canSelect ? `
-                                <label class="pt-0.5 cursor-pointer shrink-0 flex items-center" title="일괄 변경 대상 선택">
-                                    <input type="checkbox" data-admin-select-qid="${escapeHtml(key)}" ${isSelected ? 'checked' : ''} class="w-4 h-4 accent-nurion-600 rounded cursor-pointer">
-                                </label>
-                            ` : ''}
+                            <label class="pt-0.5 cursor-pointer shrink-0 flex items-center" title="일괄 변경 대상 선택">
+                                <input type="checkbox" data-admin-select-qid="${escapeHtml(key)}" ${isSelected ? 'checked' : ''} class="w-4 h-4 accent-nurion-600 rounded cursor-pointer">
+                            </label>
                             <div class="min-w-0 flex-1 space-y-2">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex flex-wrap items-center gap-1.5">
@@ -14158,26 +14325,29 @@
                                         <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
                                         ${q.isBuiltin
                                             ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">기본 내장 #${escapeHtml(key)}</span>`
-                                            : (q.isDeleted
-                                                ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">비활성화됨 · ID:${escapeHtml(key)}</span>`
-                                                : `<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">추가 활성 · ID:${escapeHtml(key)}</span>`)
+                                            : `<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">추가 문항 · ID:${escapeHtml(key)}</span>`
                                         }
+                                        ${q.isBuiltin && q.isOverridden ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold border border-amber-300">수정됨</span>` : ''}
+                                        ${q.isDeleted ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">비활성화됨</span>` : ''}
                                     </div>
-                                    <div class="flex items-center gap-1.5">
-                                        ${!q.isBuiltin ? `
-                                            <button type="button" data-admin-action="edit" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold">
-                                                <i class="fa-solid fa-pen-to-square mr-1"></i>수정
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <button type="button" data-admin-action="edit" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold">
+                                            <i class="fa-solid fa-pen-to-square mr-1"></i>수정
+                                        </button>
+                                        ${q.isDeleted ? `
+                                            <button type="button" data-admin-action="restore" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                                                <i class="fa-solid fa-rotate-left mr-1"></i>복구
                                             </button>
-                                            ${q.isDeleted ? `
-                                                <button type="button" data-admin-action="restore" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
-                                                    <i class="fa-solid fa-rotate-left mr-1"></i>복구
-                                                </button>
-                                            ` : `
-                                                <button type="button" data-admin-action="soft-delete" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold">
-                                                    <i class="fa-solid fa-eye-slash mr-1"></i>비활성화(삭제)
-                                                </button>
-                                            `}
-                                        ` : `<span class="text-[11px] text-slate-400">원본 보존</span>`}
+                                        ` : `
+                                            <button type="button" data-admin-action="soft-delete" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+                                                <i class="fa-solid fa-eye-slash mr-1"></i>비활성화(삭제)
+                                            </button>
+                                        `}
+                                        ${q.isBuiltin && q.isOverridden ? `
+                                            <button type="button" data-admin-action="revert-builtin" data-qid="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 text-xs font-bold" title="Firestore 오버라이드 삭제 후 코드 원본으로 복원">
+                                                <i class="fa-solid fa-clock-rotate-left mr-1"></i>원본 복원
+                                            </button>
+                                        ` : ''}
                                     </div>
                                 </div>
                                 <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
@@ -14410,9 +14580,9 @@
 
         function openAdminEditModal(qid) {
             if (!assertAdminAccess()) return;
-            const q = addedQuestions.find(item => qKey(item.id) === qKey(qid));
+            const q = questionLookup.get(qKey(qid));
             if (!q) {
-                showToast('수정할 추가 문항을 찾지 못했습니다.', 'error');
+                showToast('수정할 문항을 찾지 못했습니다.', 'error');
                 return;
             }
 
@@ -14422,12 +14592,22 @@
             const editRounds = q.source && !SOURCE_ROUNDS.includes(q.source) ? [...SOURCE_ROUNDS, q.source] : SOURCE_ROUNDS;
             const qYearStr = String(q.year || '');
             const editYears = qYearStr && !EXAM_YEARS.includes(qYearStr) ? [...EXAM_YEARS, qYearStr] : EXAM_YEARS;
+            const hasValidAns = Number.isInteger(q.ans) && q.ans >= 0 && q.ans <= 4;
 
             body.innerHTML = `
                 <div class="flex items-center justify-between mb-4">
                     <div>
-                        <h3 class="font-extrabold text-base text-slate-900">공용 문제 수정</h3>
-                        <p class="text-[11px] text-slate-400">문제 ID: <code>${escapeHtml(q.id)}</code> (기존 학습 기록 보존을 위해 ID는 유지됩니다)</p>
+                        <h3 class="font-extrabold text-base text-slate-900 flex flex-wrap items-center gap-1.5">
+                            <span>${q.isBuiltin ? '기본 내장 문항 수정 (오버라이드)' : '공용 추가 문제 수정'}</span>
+                            ${q.isBuiltin ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">기본 #${escapeHtml(qKey(q.id))}</span>` : ''}
+                            ${q.isBuiltin && q.isOverridden ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold border border-amber-300">수정됨</span>` : ''}
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">
+                            문제 ID: <code>${escapeHtml(qKey(q.id))}</code> · ${q.isBuiltin
+                                ? 'Firestore <code>builtin_overrides</code>에 저장되며 기존 회원 학습 기록·원본 ID가 100% 보존됩니다.'
+                                : '기존 학습 기록 보존을 위해 ID는 유지됩니다.'
+                            }
+                        </p>
                     </div>
                     <button id="close-edit-modal-btn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
                 </div>
@@ -14472,6 +14652,11 @@
                     </div>
                     <div class="space-y-2">
                         <label class="block text-xs font-bold text-slate-600">보기 ①~⑤ 및 정답 *</label>
+                        ${!hasValidAns ? `
+                            <div class="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] font-bold text-amber-800">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>기존 내장 정답 인덱스(<code>${escapeHtml(q.ans)}</code>)가 0~4 범위를 벗어납니다. 저장 전 올바른 정답 ①~⑤를 선택해 주세요.
+                            </div>
+                        ` : ''}
                         ${[0,1,2,3,4].map(i => `
                             <div class="flex items-center gap-2">
                                 <input type="radio" name="edit-ans" value="${i}" ${q.ans === i ? 'checked' : ''} class="accent-emerald-600">
@@ -14484,9 +14669,18 @@
                         <label class="block text-xs font-bold text-slate-600 mb-1">해설 *</label>
                         <textarea id="edit-exp" rows="2" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">${escapeHtml(q.exp)}</textarea>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2">
-                        <button id="cancel-edit-modal-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">취소</button>
-                        <button type="submit" class="px-5 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 text-white text-xs font-bold">수정 저장</button>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <div>
+                            ${q.isBuiltin && q.isOverridden ? `
+                                <button id="modal-revert-builtin-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold flex items-center gap-1">
+                                    <i class="fa-solid fa-clock-rotate-left"></i><span>원본 복원</span>
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="flex justify-end gap-2">
+                            <button id="cancel-edit-modal-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">취소</button>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 text-white text-xs font-bold">수정 저장</button>
+                        </div>
                     </div>
                 </form>
             `;
@@ -14499,12 +14693,24 @@
             document.getElementById('close-edit-modal-btn').onclick = closeModal;
             document.getElementById('cancel-edit-modal-btn').onclick = closeModal;
 
+            const modalRevertBtn = document.getElementById('modal-revert-builtin-btn');
+            if (modalRevertBtn) {
+                modalRevertBtn.onclick = () => {
+                    closeModal();
+                    handleAdminRevertBuiltin(q.id);
+                };
+            }
+
             document.getElementById('admin-edit-form').addEventListener('submit', async (ev) => {
                 ev.preventDefault();
                 if (!assertAdminAccess()) return;
 
+                const checkedAnsEl = document.querySelector('input[name="edit-ans"]:checked');
+                const ansVal = checkedAnsEl ? parseInt(checkedAnsEl.value, 10) : -1;
+                const docId = qKey(q.id);
+
                 const updated = {
-                    id: q.id, // 불변 ID 유지
+                    id: docId, // 불변 ID 유지 (문서 ID와 동일)
                     source: document.getElementById('edit-source').value,
                     year: document.getElementById('edit-year').value,
                     origin: document.getElementById('edit-origin').value.trim() || q.origin || '관리자 수정',
@@ -14513,7 +14719,7 @@
                     domain: document.getElementById('edit-domain').value.trim(),
                     q: document.getElementById('edit-q').value.trim(),
                     opts: [0,1,2,3,4].map(i => document.getElementById(`edit-opt-${i}`).value.trim()),
-                    ans: parseInt(document.querySelector('input[name="edit-ans"]:checked').value, 10),
+                    ans: ansVal,
                     exp: document.getElementById('edit-exp').value.trim(),
                     isDeleted: Boolean(q.isDeleted),
                     updatedAtMs: Date.now(),
@@ -14528,12 +14734,18 @@
                 }
 
                 try {
-                    await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', qKey(q.id)), updated);
-                    closeModal();
-                    showToast('문제가 수정되어 실시간 반영되었습니다.', 'success');
+                    if (q.isBuiltin) {
+                        await fbMod.setDoc(fbMod.doc(fbDb, 'builtin_overrides', docId), updated, { merge: true });
+                        closeModal();
+                        showToast('기본 내장 문항이 오버라이드 저장되어 모든 사용자에게 실시간 반영되었습니다.', 'success');
+                    } else {
+                        await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', docId), updated);
+                        closeModal();
+                        showToast('문제가 수정되어 실시간 반영되었습니다.', 'success');
+                    }
                 } catch (err) {
                     console.error('Update question error:', err);
-                    showToast(`수정 실패: ${err.code === 'permission-denied' ? '관리자 권한이 없습니다.' : err.message}`, 'error');
+                    showToast(`수정 실패: ${err.code === 'permission-denied' ? '관리자 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
                 }
             });
 
@@ -14543,22 +14755,33 @@
 
         function handleAdminSoftDelete(qid) {
             if (!assertAdminAccess()) return;
+            const q = questionLookup.get(qKey(qid));
+            if (!q) {
+                showToast('비활성화할 문항을 찾지 못했습니다.', 'error');
+                return;
+            }
+            const docId = qKey(q.id);
             showConfirm(
-                '문제 비활성화 (소프트 삭제)',
+                q.isBuiltin ? '기본 내장 문항 비활성화 (소프트 삭제)' : '문제 비활성화 (소프트 삭제)',
                 '이 문항을 공용 문제 목록에서 숨기시겠습니까? 기존 사용자의 오답 노트와 풀이 이력은 ID 기준으로 안전하게 보존됩니다.',
                 async () => {
                     if (!assertAdminAccess()) return;
                     try {
-                        await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', qKey(qid)), {
+                        const patch = {
                             isDeleted: true,
                             deletedAtMs: Date.now(),
                             updatedAtMs: Date.now(),
                             updatedAt: fbMod.serverTimestamp(),
                             deletedBy: currentUser.uid
-                        });
+                        };
+                        if (q.isBuiltin) {
+                            await fbMod.setDoc(fbMod.doc(fbDb, 'builtin_overrides', docId), { id: docId, ...patch }, { merge: true });
+                        } else {
+                            await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                        }
                         showToast('문항이 비활성화(삭제)되었습니다. (기존 학습 기록 보존)');
                     } catch (err) {
-                        showToast(`비활성화 실패: ${err.message}`, 'error');
+                        showToast(`비활성화 실패: ${err.code === 'permission-denied' ? '관리자 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
                     }
                 }
             );
@@ -14566,18 +14789,52 @@
 
         async function handleAdminRestore(qid) {
             if (!assertAdminAccess()) return;
+            const q = questionLookup.get(qKey(qid));
+            if (!q) {
+                showToast('복구할 문항을 찾지 못했습니다.', 'error');
+                return;
+            }
+            const docId = qKey(q.id);
             try {
-                await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', qKey(qid)), {
+                const patch = {
                     isDeleted: false,
                     restoredAtMs: Date.now(),
                     updatedAtMs: Date.now(),
                     updatedAt: fbMod.serverTimestamp(),
                     restoredBy: currentUser.uid
-                });
+                };
+                if (q.isBuiltin) {
+                    await fbMod.setDoc(fbMod.doc(fbDb, 'builtin_overrides', docId), { id: docId, ...patch }, { merge: true });
+                } else {
+                    await fbMod.updateDoc(fbMod.doc(fbDb, 'added_questions', docId), patch);
+                }
                 showToast('문항이 다시 활성화되었습니다.', 'success');
             } catch (err) {
-                showToast(`복구 실패: ${err.message}`, 'error');
+                showToast(`복구 실패: ${err.code === 'permission-denied' ? '관리자 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
             }
+        }
+
+        function handleAdminRevertBuiltin(qid) {
+            if (!assertAdminAccess()) return;
+            const docId = qKey(qid);
+            if (!builtinOverrides[docId]) {
+                showToast('이미 코드 원본 상태인 기본 문항입니다.');
+                return;
+            }
+            showConfirm(
+                '기본 내장 문항 원본 복원',
+                `기본 내장 문항 #${docId}의 모든 수정·비활성화 이력(Firestore 오버라이드)을 삭제하고 코드 원본 상태로 되돌리시겠습니까?\n(기존 회원의 오답 노트·풀이 이력은 그대로 유지됩니다.)`,
+                async () => {
+                    if (!assertAdminAccess()) return;
+                    try {
+                        await fbMod.deleteDoc(fbMod.doc(fbDb, 'builtin_overrides', docId));
+                        showToast(`기본 내장 문항 #${docId}이(가) 코드 원본 상태로 복원되었습니다.`, 'success');
+                    } catch (err) {
+                        console.error('Revert builtin override error:', err);
+                        showToast(`원본 복원 실패: ${err.code === 'permission-denied' ? '관리자 권한이 없습니다. (firestore.rules 배포 확인)' : err.message}`, 'error');
+                    }
+                }
+            );
         }
 
         // =========================================================================
@@ -15552,6 +15809,37 @@
             }
         }
 
+        function stopBuiltinOverridesListener() {
+            if (builtinOverridesUnsubscribe) {
+                try { builtinOverridesUnsubscribe(); } catch {}
+                builtinOverridesUnsubscribe = null;
+            }
+        }
+
+        function startBuiltinOverridesListener() {
+            if (!fbDb || !fbMod || appGateState !== 'approved') return;
+            stopBuiltinOverridesListener();
+            builtinOverridesUnsubscribe = fbMod.onSnapshot(
+                fbMod.collection(fbDb, 'builtin_overrides'),
+                (snap) => {
+                    const map = {};
+                    snap.forEach(d => {
+                        const data = d.data();
+                        if (data && typeof data === 'object') {
+                            const key = qKey(d.id);
+                            map[key] = { ...data, id: qKey(data.id || key) };
+                        }
+                    });
+                    builtinOverrides = map;
+                    saveCachedBuiltinOverrides();
+                    rebuildQuestionBank(true);
+                },
+                (err) => {
+                    console.warn('builtin_overrides snapshot error:', err);
+                }
+            );
+        }
+
         function startPublicQuestionsListener() {
             if (!fbDb || !fbMod || appGateState !== 'approved') return;
             stopPublicQuestionsListener();
@@ -15578,19 +15866,25 @@
         function deactivateApprovedSession() {
             stopUserListeners();
             stopPublicQuestionsListener();
+            stopBuiltinOverridesListener();
             stopFilterSettingsListener();
             stopAdminUsersListener();
             approvedSessionUid = null;
             isInitialUserSyncDone = false;
             hasPendingWrites = false;
             addedQuestions = [];
+            builtinOverrides = {};
+            effectiveBuiltinQuestions = [...BUILTIN_QUESTIONS];
             bankSelectedIds.clear();
             bankCurrentFilteredAddedIds = [];
             bankDisplayLimit = 100;
             adminSelectedIds.clear();
             adminCurrentFilteredAddedIds = [];
-            const bankAddedChk = document.getElementById('bank-added-only');
-            if (bankAddedChk) bankAddedChk.checked = false;
+            const bankScopeEl = document.getElementById('bank-admin-scope-filter');
+            if (bankScopeEl) {
+                bankScopeEl.value = 'ACTIVE_ALL';
+                bankScopeEl.classList.add('hidden');
+            }
             const bankBulkControls = document.getElementById('bank-admin-bulk-controls');
             if (bankBulkControls) bankBulkControls.classList.add('hidden');
             const bankBulkBar = document.getElementById('bank-bulk-action-bar');
@@ -15718,6 +16012,7 @@
 
             loadCachedFilterSettings();
             loadCachedAddedQuestions();
+            loadCachedBuiltinOverrides();
             loadStateFromStorage(user.uid);
             selectedSourceFilter = userProgress.selectedSourceFilter || 'ALL';
             selectedSubject = userProgress.selectedSubject || 'ALL';
@@ -15730,6 +16025,7 @@
             switchTab(currentTab === 'admin' || currentTab === 'members' ? (isAdminUser(user) ? currentTab : 'quiz') : currentTab);
             rebuildQuestionBank(false);
             startPublicQuestionsListener();
+            startBuiltinOverridesListener();
             startFilterSettingsListener();
             if (isAdminUser(user)) {
                 startAdminUsersListener();
@@ -16248,7 +16544,7 @@
                 bankDisplayLimit = 100;
                 renderBankList();
             });
-            document.getElementById('bank-added-only').addEventListener('change', () => {
+            document.getElementById('bank-admin-scope-filter').addEventListener('change', () => {
                 bankDisplayLimit = 100;
                 renderBankList();
             });
@@ -16276,6 +16572,13 @@
                     onSuccess: () => clearBankSelection()
                 });
             });
+            document.getElementById('bank-bulk-restore-btn').addEventListener('click', () => {
+                executeBulkSoftDeleteAddedQuestions({
+                    ids: bankSelectedIds,
+                    restore: true,
+                    onSuccess: () => clearBankSelection()
+                });
+            });
             document.getElementById('bank-list-container').addEventListener('change', (e) => {
                 const chk = e.target.closest('input[data-bank-select-qid]');
                 if (!chk) return;
@@ -16290,6 +16593,16 @@
                 if (loadMoreBtn) {
                     bankDisplayLimit += 100;
                     renderBankList();
+                    return;
+                }
+                const adminBtn = e.target.closest('button[data-bank-admin-action]');
+                if (adminBtn) {
+                    const action = adminBtn.dataset.bankAdminAction;
+                    const qid = adminBtn.dataset.qid;
+                    if (action === 'edit') openAdminEditModal(qid);
+                    if (action === 'soft-delete') handleAdminSoftDelete(qid);
+                    if (action === 'restore') handleAdminRestore(qid);
+                    if (action === 'revert-builtin') handleAdminRevertBuiltin(qid);
                     return;
                 }
                 const btn = e.target.closest('button[data-action="bookmark"]');
