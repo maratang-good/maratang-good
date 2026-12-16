@@ -1326,13 +1326,18 @@
                 </button>
             </div>
 
-            <div class="flex items-center justify-between gap-2 shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <span class="text-[11px] sm:text-xs font-semibold text-slate-500">
                     <i class="fa-solid fa-cloud-arrow-up text-nurion-500 mr-1"></i>로컬 즉시 저장 · 계정 클라우드 자동 동기화
                 </span>
-                <button id="clear-all-sessions-btn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 border border-rose-200 text-xs font-bold transition-all flex items-center gap-1.5">
-                    <span>🗑️ 전체 기록 삭제</span>
-                </button>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="clear-all-sessions-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 text-xs font-bold transition-all flex items-center gap-1">
+                        <span>🗑️ 세션 전체 삭제</span>
+                    </button>
+                    <button id="reset-all-study-records-modal-btn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 border border-rose-200 text-xs font-extrabold transition-all flex items-center gap-1">
+                        <span>🧹 내 풀이 기록 전체 삭제</span>
+                    </button>
+                </div>
             </div>
 
             <div id="session-history-list" class="flex-1 overflow-y-auto space-y-2.5 pr-0.5 min-h-[160px]"></div>
@@ -13390,12 +13395,14 @@
                 persistCurrentStateLocally();
                 updateHeaderBadges();
                 syncWrongNoteToCloud(key, wrongNotes[key]);
+                if (currentSessionPersisted) saveCurrentQuizSessionNow();
                 const badge = document.getElementById('correct-uncertain-badge');
                 if (badge) badge.classList.remove('hidden');
                 showToast('❓ 헷갈림(찍어서 맞힘)으로 오답노트에 자동 편입되었습니다.', 'info');
             } else if (state.isUncertain) {
                 showToast('❓ 헷갈림 체크 ON — 정답을 맞혀도 오답노트에 자동 편입됩니다.');
             } else {
+                if (state.chosenIdx !== null && currentSessionPersisted) saveCurrentQuizSessionNow();
                 const badge = document.getElementById('correct-uncertain-badge');
                 if (badge) badge.classList.add('hidden');
             }
@@ -14108,6 +14115,7 @@
                     userAnswers[key] = {
                         chosenIdx: Number(st.chosenIdx),
                         isCorrect,
+                        isUncertain: Boolean(st.isUncertain),
                         chosenText: st.shuffledOptions?.[st.chosenIdx] || '',
                         shuffledOptions: Array.isArray(st.shuffledOptions) ? st.shuffledOptions : (q.opts || []),
                         correctIdx: Number.isInteger(st.correctIdx) ? st.correctIdx : q.ans
@@ -14282,11 +14290,19 @@
             const listEl = document.getElementById('session-history-list');
             const totalBadge = document.getElementById('session-history-total-badge');
             const clearAllBtn = document.getElementById('clear-all-sessions-btn');
+            const resetAllBtn = document.getElementById('reset-all-study-records-modal-btn');
             if (!listEl) return;
 
             const list = getSortedQuizSessions();
             if (totalBadge) totalBadge.textContent = `${list.length}건`;
             if (clearAllBtn) clearAllBtn.disabled = list.length === 0;
+            if (resetAllBtn) {
+                const hasAnyRecord = list.length > 0
+                    || Object.keys(solvedHistory || {}).length > 0
+                    || Object.keys(wrongNotes || {}).length > 0
+                    || Object.keys(bookmarks || {}).length > 0;
+                resetAllBtn.disabled = !hasAnyRecord;
+            }
 
             if (list.length === 0) {
                 listEl.innerHTML = `
@@ -14393,6 +14409,8 @@
                     restoredAnswers[idx] = {
                         chosenIdx: Number(saved.chosenIdx),
                         isCorrect: Boolean(saved.isCorrect),
+                        isUncertain: Boolean(saved.isUncertain),
+                        eliminatedIndices: [],
                         shuffledOptions: opts,
                         correctIdx: corrIdx >= 0 ? corrIdx : q.ans
                     };
@@ -14431,13 +14449,177 @@
             }
         }
 
+        function refreshAllStudyViewsAfterMutation() {
+            updateHeaderBadges();
+            updateSessionHistoryIndicators();
+            renderSessionHistoryModal();
+            if (document.getElementById('wrong-notes-list')) renderWrongNotes();
+            if (document.getElementById('bank-list-container')) renderBankList();
+            if (document.getElementById('tab-analytics')) renderAiAnalyticsDashboard();
+            if (sessionQueue && sessionQueue[currentIndex]) renderCurrentQuestion();
+        }
+
+        function recomputeUserProgressCountsFromSolvedHistory() {
+            let totalSolved = 0;
+            let totalCorrect = 0;
+            let latestSolvedAt = 0;
+            Object.values(solvedHistory || {}).forEach(h => {
+                if (!h || typeof h !== 'object') return;
+                totalSolved += Number(h.attempts) || 0;
+                totalCorrect += Number(h.correctCount) || 0;
+                const ts = Number(h.lastSolvedAt) || Number(h.updatedAtMs) || 0;
+                if (ts > latestSolvedAt) latestSolvedAt = ts;
+            });
+            userProgress.totalSolvedCount = totalSolved;
+            userProgress.totalCorrectCount = totalCorrect;
+            userProgress.lastStudyAt = latestSolvedAt;
+            userProgress.updatedAtMs = Date.now();
+        }
+
+        function rollbackDeletedSessionsStats(deletedSessions) {
+            const affectedQids = new Set();
+            (deletedSessions || []).forEach(sess => {
+                const ansMap = sess && sess.userAnswers && typeof sess.userAnswers === 'object' ? sess.userAnswers : {};
+                Object.entries(ansMap).forEach(([rawId, ans]) => {
+                    if (ans && ans.chosenIdx !== null && ans.chosenIdx !== undefined) {
+                        affectedQids.add(qKey(rawId));
+                    }
+                });
+            });
+
+            const survivingSessions = Object.values(quizSessions || {})
+                .filter(s => s && s.sessionId && s.userAnswers && typeof s.userAnswers === 'object')
+                .sort((a, b) => (Number(a.updatedAt) || Number(a.createdAt) || 0) - (Number(b.updatedAt) || Number(b.createdAt) || 0));
+
+            const now = Date.now();
+            const solvedToDelete = [];
+            const solvedToSet = [];
+            const wrongToDelete = [];
+            const wrongToSet = [];
+
+            affectedQids.forEach(qid => {
+                const q = questionLookup.get(qid);
+                const survivingHits = [];
+                survivingSessions.forEach(s => {
+                    const ans = s.userAnswers[qid];
+                    if (ans && ans.chosenIdx !== null && ans.chosenIdx !== undefined) {
+                        survivingHits.push({ sess: s, ans });
+                    }
+                });
+
+                if (survivingHits.length > 0) {
+                    const attempts = survivingHits.length;
+                    const correctCount = survivingHits.filter(h => Boolean(h.ans.isCorrect)).length;
+                    const wrongCount = attempts - correctCount;
+                    const latest = survivingHits[survivingHits.length - 1];
+                    const chosenText = latest.ans.chosenText || latest.ans.shuffledOptions?.[latest.ans.chosenIdx] || '';
+                    const chosenOrigIdx = (q && Array.isArray(q.opts)) ? q.opts.indexOf(chosenText) : -1;
+                    const latestTs = Number(latest.sess.updatedAt) || Number(latest.sess.createdAt) || now;
+
+                    solvedHistory[qid] = {
+                        questionId: qid,
+                        attempts,
+                        correctCount,
+                        wrongCount,
+                        lastChosenIdx: Number(latest.ans.chosenIdx),
+                        lastChosenOrigIdx: chosenOrigIdx,
+                        lastChosenText: chosenText,
+                        lastIsCorrect: Boolean(latest.ans.isCorrect),
+                        lastSolvedAt: latestTs,
+                        updatedAtMs: now
+                    };
+                    solvedToSet.push({ key: qid, data: solvedHistory[qid] });
+
+                    const survivingWrongHits = survivingHits.filter(h => !h.ans.isCorrect || Boolean(h.ans.isUncertain));
+                    if (survivingWrongHits.length > 0) {
+                        const lw = survivingWrongHits[survivingWrongHits.length - 1];
+                        const rawWrongCnt = survivingWrongHits.filter(h => !h.ans.isCorrect).length;
+                        const lwText = lw.ans.chosenText || lw.ans.shuffledOptions?.[lw.ans.chosenIdx] || '';
+                        const lwOrigIdx = (q && Array.isArray(q.opts)) ? q.opts.indexOf(lwText) : -1;
+                        const lwTs = Number(lw.sess.updatedAt) || Number(lw.sess.createdAt) || now;
+                        const isGuessedOnly = rawWrongCnt === 0 && Boolean(lw.ans.isUncertain);
+
+                        wrongNotes[qid] = {
+                            questionId: qid,
+                            wrongCount: Math.max(1, rawWrongCnt),
+                            lastWrongAt: new Date(lwTs).toLocaleDateString('ko-KR'),
+                            lastWrongOrigIdx: lwOrigIdx,
+                            lastWrongChoiceText: lwText,
+                            isGuessedCorrect: isGuessedOnly,
+                            uncertainChecked: Boolean(lw.ans.isUncertain),
+                            updatedAtMs: now
+                        };
+                        wrongToSet.push({ key: qid, data: wrongNotes[qid] });
+                    } else if (wrongNotes[qid]) {
+                        delete wrongNotes[qid];
+                        wrongToDelete.push(qid);
+                    }
+                } else {
+                    if (solvedHistory[qid]) {
+                        delete solvedHistory[qid];
+                        solvedToDelete.push(qid);
+                    }
+                    if (wrongNotes[qid]) {
+                        delete wrongNotes[qid];
+                        wrongToDelete.push(qid);
+                    }
+                }
+            });
+
+            recomputeUserProgressCountsFromSolvedHistory();
+
+            return {
+                affectedCount: affectedQids.size,
+                solvedToDelete,
+                solvedToSet,
+                wrongToDelete,
+                wrongToSet
+            };
+        }
+
+        async function syncSessionRollbackToCloud({ deletedSessionIds, solvedToDelete, solvedToSet, wrongToDelete, wrongToSet }) {
+            if (!currentUser || appGateState !== 'approved' || !fbDb || !fbMod) return;
+            const uid = currentUser.uid;
+            const ops = [];
+
+            (deletedSessionIds || []).forEach(sid => {
+                ops.push({ type: 'delete', ref: fbMod.doc(fbDb, 'users', uid, 'quiz_sessions', sid) });
+            });
+            (solvedToDelete || []).forEach(k => {
+                ops.push({ type: 'delete', ref: fbMod.doc(fbDb, 'users', uid, 'solvedHistory', k) });
+            });
+            (solvedToSet || []).forEach(({ key, data }) => {
+                ops.push({ type: 'set', ref: fbMod.doc(fbDb, 'users', uid, 'solvedHistory', key), data });
+            });
+            (wrongToDelete || []).forEach(k => {
+                ops.push({ type: 'delete', ref: fbMod.doc(fbDb, 'users', uid, 'wrongNotes', k) });
+            });
+            (wrongToSet || []).forEach(({ key, data }) => {
+                ops.push({ type: 'set', ref: fbMod.doc(fbDb, 'users', uid, 'wrongNotes', key), data });
+            });
+            ops.push({ type: 'set', ref: fbMod.doc(fbDb, 'users', uid, 'progress', 'state'), data: userProgress });
+
+            try {
+                for (let i = 0; i < ops.length; i += 400) {
+                    const batch = fbMod.writeBatch(fbDb);
+                    ops.slice(i, i + 400).forEach(op => {
+                        if (op.type === 'delete') batch.delete(op.ref);
+                        else batch.set(op.ref, op.data, { merge: false });
+                    });
+                    await batch.commit();
+                }
+            } catch (err) {
+                console.warn('syncSessionRollbackToCloud error:', err);
+            }
+        }
+
         function deleteQuizSession(sessionId) {
             const sess = quizSessions[sessionId];
             if (!sess) return;
             const dateStr = formatSessionDateTimeKr(sess.updatedAt || sess.createdAt);
             showConfirm(
-                '학습 기록 삭제',
-                `[${dateStr}]\n${sess.title || '선택 범위 전체'} 기록을 삭제하시겠습니까?\n로컬 및 클라우드에서 영구 삭제됩니다.`,
+                '풀이 기록 및 통계 삭제',
+                `[${dateStr}] ${sess.title || '선택 범위 전체'}\n\n이 풀이 기록을 삭제하시겠습니까? (해당 회차에서 푼 문항의 오답노트 및 AI 학습 분석 통계 기록도 함께 삭제됩니다)`,
                 () => {
                     if (sessionSyncTimers.has(sessionId)) {
                         clearTimeout(sessionSyncTimers.get(sessionId));
@@ -14446,17 +14628,25 @@
                     recentlyDeletedSessionIds.add(sessionId);
                     setTimeout(() => recentlyDeletedSessionIds.delete(sessionId), 10000);
 
+                    const deletedSnapshot = sess;
                     delete quizSessions[sessionId];
+
+                    const rollback = rollbackDeletedSessionsStats([deletedSnapshot]);
+
                     if (currentSessionId === sessionId) {
                         currentSessionPersisted = false;
                         currentSessionId = generateQuizSessionId();
                         currentSessionCreatedAt = Date.now();
+                        sessionAnswers = {};
                     }
-                    persistQuizSessionsLocally();
-                    syncDeleteQuizSessionToCloud(sessionId);
-                    updateSessionHistoryIndicators();
-                    renderSessionHistoryModal();
-                    showToast('선택한 학습 기록이 삭제되었습니다.');
+
+                    persistCurrentStateLocally();
+                    syncSessionRollbackToCloud({
+                        deletedSessionIds: [sessionId],
+                        ...rollback
+                    });
+                    refreshAllStudyViewsAfterMutation();
+                    showToast('풀이 기록과 해당 문항의 오답노트·통계 반영분이 함께 삭제되었습니다.', 'success');
                 }
             );
         }
@@ -14465,9 +14655,10 @@
             const ids = Object.keys(quizSessions || {});
             if (ids.length === 0) return;
             showConfirm(
-                '전체 학습 기록 삭제',
-                `저장된 학습 기록 ${ids.length}건을 모두 삭제하시겠습니까?\n(오답노트·북마크·누적 풀이 기록은 유지됩니다.)`,
+                '세션 기록 전체 삭제',
+                `저장된 학습 기록 ${ids.length}건을 모두 삭제하시겠습니까?\n(해당 회차들에서 푼 문항의 오답노트 및 AI 학습 분석 통계 기록도 함께 삭제됩니다)`,
                 () => {
+                    const deletedSnapshots = ids.map(sid => quizSessions[sid]).filter(Boolean);
                     ids.forEach(sid => {
                         if (sessionSyncTimers.has(sid)) {
                             clearTimeout(sessionSyncTimers.get(sid));
@@ -14480,14 +14671,124 @@
                     }, 10000);
 
                     quizSessions = {};
+                    const rollback = rollbackDeletedSessionsStats(deletedSnapshots);
+
                     currentSessionPersisted = false;
                     currentSessionId = generateQuizSessionId();
                     currentSessionCreatedAt = Date.now();
-                    persistQuizSessionsLocally();
-                    syncClearAllQuizSessionsToCloud(ids);
-                    updateSessionHistoryIndicators();
-                    renderSessionHistoryModal();
-                    showToast('모든 학습 기록이 삭제되었습니다.');
+                    sessionAnswers = {};
+
+                    persistCurrentStateLocally();
+                    syncSessionRollbackToCloud({
+                        deletedSessionIds: ids,
+                        ...rollback
+                    });
+                    refreshAllStudyViewsAfterMutation();
+                    showToast('모든 세션 기록 및 연계 통계가 삭제되었습니다.', 'success');
+                }
+            );
+        }
+
+        async function syncFullSelfStudyResetToCloud({ solvedKeys, wrongKeys, bookmarkKeys, sessionIds }) {
+            if (!currentUser || appGateState !== 'approved' || !fbDb || !fbMod) return;
+            const uid = currentUser.uid;
+            const deleteRefs = [];
+            const seenPaths = new Set();
+
+            const addDeleteRef = (colName, docId) => {
+                const pathKey = `${colName}/${docId}`;
+                if (seenPaths.has(pathKey)) return;
+                seenPaths.add(pathKey);
+                deleteRefs.push(fbMod.doc(fbDb, 'users', uid, colName, docId));
+            };
+
+            (solvedKeys || []).forEach(k => addDeleteRef('solvedHistory', k));
+            (wrongKeys || []).forEach(k => addDeleteRef('wrongNotes', k));
+            (bookmarkKeys || []).forEach(k => addDeleteRef('bookmarks', k));
+            (sessionIds || []).forEach(sid => addDeleteRef('quiz_sessions', sid));
+
+            // 로컬 메모리에 없던 원격 잔여 문서까지 깔끔하게 조회해 일괄 삭제
+            const subCols = ['solvedHistory', 'wrongNotes', 'bookmarks', 'quiz_sessions'];
+            for (const colName of subCols) {
+                try {
+                    const snap = await fbMod.getDocs(fbMod.collection(fbDb, 'users', uid, colName));
+                    snap.forEach(d => addDeleteRef(colName, d.id));
+                } catch (err) {
+                    console.warn(`Self-reset scan ${colName} skipped:`, err);
+                }
+            }
+
+            try {
+                for (let i = 0; i < deleteRefs.length; i += 400) {
+                    const batch = fbMod.writeBatch(fbDb);
+                    deleteRefs.slice(i, i + 400).forEach(ref => batch.delete(ref));
+                    await batch.commit();
+                }
+                await fbMod.setDoc(
+                    fbMod.doc(fbDb, 'users', uid, 'progress', 'state'),
+                    userProgress,
+                    { merge: false }
+                );
+            } catch (err) {
+                console.warn('syncFullSelfStudyResetToCloud error:', err);
+            }
+        }
+
+        function resetAllMyStudyRecords() {
+            const hasAny = Object.keys(solvedHistory || {}).length > 0
+                || Object.keys(wrongNotes || {}).length > 0
+                || Object.keys(bookmarks || {}).length > 0
+                || Object.keys(quizSessions || {}).length > 0;
+            if (!hasAny) {
+                showToast('삭제할 풀이 기록이 아직 없습니다.');
+                return;
+            }
+
+            showConfirm(
+                '🧹 내 풀이 기록 전체 삭제',
+                '내 계정 정보는 유지되고, 지금까지 문제를 푼 기록(풀이 이력, 오답노트, 북마크, 학습 통계, 이어풀기 목록)만 모두 삭제됩니다. 계속하시겠습니까?',
+                async () => {
+                    const solvedKeys = Object.keys(solvedHistory || {});
+                    const wrongKeys = Object.keys(wrongNotes || {});
+                    const bookmarkKeys = Object.keys(bookmarks || {});
+                    const sessionIds = Object.keys(quizSessions || {});
+
+                    sessionSyncTimers.forEach(timer => clearTimeout(timer));
+                    sessionSyncTimers.clear();
+                    sessionIds.forEach(sid => recentlyDeletedSessionIds.add(sid));
+                    setTimeout(() => {
+                        sessionIds.forEach(sid => recentlyDeletedSessionIds.delete(sid));
+                    }, 10000);
+
+                    solvedHistory = {};
+                    wrongNotes = {};
+                    bookmarks = {};
+                    quizSessions = {};
+                    userProgress = {
+                        ...userProgress,
+                        totalSolvedCount: 0,
+                        totalCorrectCount: 0,
+                        lastStudyAt: 0,
+                        updatedAtMs: Date.now()
+                    };
+
+                    currentSessionPersisted = false;
+                    currentSessionId = generateQuizSessionId();
+                    currentSessionCreatedAt = Date.now();
+                    resumeBannerDismissed = false;
+                    sessionAnswers = {};
+
+                    persistCurrentStateLocally();
+                    refreshAllStudyViewsAfterMutation();
+
+                    await syncFullSelfStudyResetToCloud({
+                        solvedKeys,
+                        wrongKeys,
+                        bookmarkKeys,
+                        sessionIds
+                    });
+                    refreshAllStudyViewsAfterMutation();
+                    showToast('계정 정보는 유지되었으며, 모든 풀이 기록·오답노트·통계가 초기화되었습니다.', 'success');
                 }
             );
         }
@@ -17231,11 +17532,16 @@
                             </div>
                         </div>
 
-                        <div>
+                        <div class="flex flex-wrap items-center justify-center gap-2">
                             <button id="ai-empty-go-quiz-btn" type="button" class="px-6 py-3 rounded-xl bg-nurion-600 hover:bg-nurion-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-sm transition-all inline-flex items-center gap-2">
                                 <i class="fa-solid fa-play"></i>
                                 <span>퀴즈 풀러 가기</span>
                             </button>
+                            ${data.totalAttempts > 0 || Object.keys(wrongNotes || {}).length > 0 || Object.keys(quizSessions || {}).length > 0 ? `
+                                <button id="ai-reset-my-records-btn" type="button" class="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-extrabold transition-all inline-flex items-center gap-1.5 cursor-pointer">
+                                    <span>🧹 내 풀이 기록 전체 삭제</span>
+                                </button>
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -17243,6 +17549,7 @@
                     switchTab('quiz');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 });
+                document.getElementById('ai-reset-my-records-btn')?.addEventListener('click', resetAllMyStudyRecords);
                 return;
             }
 
@@ -17351,9 +17658,14 @@
                             </div>
                             <p class="text-xs sm:text-sm text-slate-500">누적 풀이·오답노트·세션 기록·헷갈림 체크를 종합해 과락 위험과 취약 세부 영역을 정밀 분석합니다.</p>
                         </div>
-                        <button id="ai-start-mixed-weak-btn" type="button" class="shrink-0 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                            <span>🔥 전체 취약 영역 혼합 20제 바로 시작</span>
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button id="ai-start-mixed-weak-btn" type="button" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>🔥 전체 취약 영역 혼합 20제 바로 시작</span>
+                            </button>
+                            <button id="ai-reset-my-records-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>🧹 내 풀이 기록 전체 삭제</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- 핵심 지표 3종 KPI -->
@@ -17438,8 +17750,9 @@
                 </div>
             `;
 
-            // 대시보드 내 원클릭 집중 풀기 버튼 이벤트 바인딩
+            // 대시보드 내 원클릭 집중 풀기 & 내 풀이 기록 전체 삭제 버튼 이벤트 바인딩
             document.getElementById('ai-start-mixed-weak-btn')?.addEventListener('click', startAiMixedWeak20Quiz);
+            document.getElementById('ai-reset-my-records-btn')?.addEventListener('click', resetAllMyStudyRecords);
             sec.querySelectorAll('button[data-ai-focus-subject]').forEach(btn => {
                 btn.addEventListener('click', () => startAiSubjectFocusQuiz(btn.dataset.aiFocusSubject));
             });
@@ -20242,6 +20555,7 @@
             });
             document.getElementById('close-session-history-modal-btn')?.addEventListener('click', closeSessionHistoryModal);
             document.getElementById('clear-all-sessions-btn')?.addEventListener('click', clearAllQuizSessions);
+            document.getElementById('reset-all-study-records-modal-btn')?.addEventListener('click', resetAllMyStudyRecords);
             document.getElementById('session-history-modal')?.addEventListener('click', (e) => {
                 if (e.target.id === 'session-history-modal') closeSessionHistoryModal();
             });
