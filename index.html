@@ -458,6 +458,58 @@
             object-fit: contain;
             display: block;
             flex-shrink: 0;
+            cursor: pointer;
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+        .nurion-header-logo:hover {
+            opacity: 0.82;
+            transform: translateY(-1px);
+        }
+        .nurion-header-logo:active {
+            transform: scale(0.98);
+        }
+
+        /* 선지 소거(취소선) & 지문 형광펜 & 빠른 참조 서랍 스타일 */
+        .opt-eliminated {
+            opacity: 0.45 !important;
+        }
+        .opt-eliminated .opt-text-label {
+            text-decoration: line-through;
+            text-decoration-thickness: 1.8px;
+        }
+        .nurion-hl {
+            background-color: #fef08a;
+            color: inherit;
+            border-radius: 3px;
+            padding: 0 2px;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+        }
+        #q-text .nurion-hl {
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        #q-text .nurion-hl:hover {
+            background-color: #fde047;
+        }
+        #ref-drawer-fab {
+            position: fixed;
+            right: 1.25rem;
+            bottom: 1.25rem;
+            z-index: 40;
+        }
+        @media screen and (max-width: 767px) {
+            #ref-drawer-fab {
+                right: 0.875rem;
+                bottom: calc(5.1rem + env(safe-area-inset-bottom));
+            }
+        }
+        @media print {
+            #ref-drawer-fab,
+            #ref-drawer-root,
+            #stem-hl-toolbar {
+                display: none !important;
+            }
         }
         .nurion-login-logo {
             height: 56px;
@@ -1015,10 +1067,10 @@
                         <i class="fa-solid fa-database"></i><span>문제 은행</span>
                         <span id="total-count-badge" class="px-1.5 py-0.2 text-[11px] rounded-full bg-slate-200 text-slate-700">800</span>
                     </button>
-                    <button id="nav-admin" type="button" class="hidden px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+                    <button id="nav-admin" type="button" style="display: none;" aria-hidden="true" class="hidden px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
                         <i class="fa-solid fa-shield-halved text-amber-600"></i><span>문제 관리</span>
                     </button>
-                    <button id="nav-members" type="button" class="hidden px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+                    <button id="nav-members" type="button" style="display: none;" aria-hidden="true" class="hidden px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
                         <i class="fa-solid fa-users-gear text-violet-600"></i><span>회원 관리</span>
                         <span id="pending-members-badge" class="hidden px-1.5 py-0.2 text-[11px] rounded-full bg-amber-100 text-amber-800 font-extrabold">0</span>
                     </button>
@@ -1240,6 +1292,16 @@
         </div>
     </div>
 
+    <!-- 지문 형광펜 플로팅 툴바 -->
+    <div id="stem-hl-toolbar" class="hidden fixed z-[65] bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700/80 px-1.5 py-1 flex items-center gap-1 fade-in">
+        <button id="hl-apply-btn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-300/20 hover:bg-amber-300/35 text-amber-200 text-xs font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap">
+            <span>🟡 형광펜</span>
+        </button>
+        <button id="hl-remove-btn" type="button" class="px-2.5 py-1 rounded-lg hover:bg-white/15 text-slate-200 text-xs font-bold flex items-center gap-1 transition-colors whitespace-nowrap">
+            <span>🧹 지우기</span>
+        </button>
+    </div>
+
     <!-- 학습 기록 / 이어풀기 세션 목록 모달 -->
     <div id="session-history-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 fade-in max-h-[90vh] flex flex-col gap-4">
@@ -1429,10 +1491,13 @@
                         <span id="q-solved-tag" class="hidden px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold"></span>
                         <span id="q-origin-tag" class="text-[11px] font-medium text-slate-400 ml-1">1교시 01번</span>
                     </div>
-                    <div class="flex items-center gap-2.5 sm:gap-3.5 text-xs sm:text-sm font-bold">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
                         <button id="quiz-bookmark-btn" type="button" title="이 문제 북마크" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-500 transition-colors flex items-center gap-1 text-xs">
                             <i class="fa-regular fa-bookmark"></i>
                             <span class="hidden sm:inline">북마크</span>
+                        </button>
+                        <button id="quiz-uncertain-btn" type="button" title="정답을 맞혀도 오답노트에 자동 편입" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-purple-50 hover:border-purple-300 text-slate-600 transition-colors flex items-center gap-1 text-xs font-bold">
+                            <span>❓ 헷갈림(찍음)</span>
                         </button>
                         <span class="text-emerald-600"><i class="fa-solid fa-check mr-1"></i>정답 <span id="stat-correct">0</span></span>
                         <span class="text-rose-600"><i class="fa-solid fa-xmark mr-1"></i>오답 <span id="stat-wrong">0</span></span>
@@ -1451,20 +1516,33 @@
                 <div class="mb-6">
                     <div class="flex items-start gap-3">
                         <span class="shrink-0 w-8 h-8 rounded-xl bg-slate-900 text-white font-bold text-sm flex items-center justify-center mt-0.5">Q</span>
-                        <h2 id="q-text" class="text-base sm:text-lg font-bold text-slate-900 leading-relaxed whitespace-pre-line"></h2>
+                        <div class="min-w-0 flex-1 space-y-1.5">
+                            <h2 id="q-text" class="text-base sm:text-lg font-bold text-slate-900 leading-relaxed whitespace-pre-line select-text"></h2>
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                                <span><i class="fa-solid fa-highlighter text-amber-400 mr-1"></i>지문 드래그/선택으로 형광펜 표시 (표시 클릭 시 해제)</span>
+                                <button id="q-clear-hl-btn" type="button" class="hidden text-[11px] font-bold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-md transition-colors">
+                                    🧹 이 문항 형광펜 지우기
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <!-- 선택지 (①~⑤) -->
                 <div id="q-options" class="space-y-2.5"></div>
+                <div id="q-options-elim-hint" class="mt-2.5 text-[11px] text-slate-400 flex items-center gap-1.5">
+                    <i class="fa-solid fa-strikethrough text-slate-300"></i>
+                    <span>오답 소거법: PC는 보기 우클릭, 모바일은 우측 <strong>×</strong> 버튼(또는 길게 누르기)으로 선지를 지울 수 있습니다.</span>
+                </div>
 
                 <!-- 선택 즉시 나타나는 채점 결과 및 오답 핵심 풀이 박스 -->
                 <div id="answer-feedback-area" class="hidden mt-6 pt-6 border-t border-slate-100 fade-in">
                     <!-- 정답일 때 -->
                     <div id="correct-card" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 p-4 sm:p-5">
-                        <div class="flex items-center gap-2 text-emerald-700 font-extrabold text-base mb-2">
+                        <div class="flex flex-wrap items-center gap-2 text-emerald-700 font-extrabold text-base mb-2">
                             <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs"><i class="fa-solid fa-check"></i></span>
                             <span>정답입니다!</span>
+                            <span id="correct-uncertain-badge" class="hidden px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-200 text-xs font-extrabold">❓ 헷갈림(찍어서 맞힘) · 오답노트 편입됨</span>
                         </div>
                         <p id="correct-exp-text" class="pl-8 text-sm text-emerald-950 leading-relaxed whitespace-pre-line"></p>
                     </div>
@@ -1761,6 +1839,54 @@
         <!-- ========================================================= -->
         <section id="tab-members" class="hidden space-y-5 fade-in"></section>
     </main>
+
+    <!-- 정상 수치 & 법규·계산 공식 빠른 참조 플로팅 버튼 (승인 완료 시 노출) -->
+    <button id="ref-drawer-fab" type="button" class="hidden px-3.5 sm:px-4 py-2.5 rounded-full bg-slate-900 hover:bg-nurion-700 active:scale-[0.97] text-white text-xs sm:text-sm font-extrabold shadow-lg border border-white/15 flex items-center gap-1.5 transition-all cursor-pointer">
+        <span>📋 정상수치·공식</span>
+    </button>
+
+    <!-- 정상 수치 & 법규·계산 공식 슬라이드 참조 서랍 (PC: 우측 서랍 / 모바일: 하단 시트) -->
+    <div id="ref-drawer-root" class="fixed inset-0 z-[55] hidden" aria-hidden="true">
+        <div id="ref-drawer-backdrop" class="absolute inset-0 bg-slate-900/45 backdrop-blur-xs opacity-0 transition-opacity duration-200"></div>
+        <aside id="ref-drawer-panel" class="fixed bottom-0 left-0 right-0 sm:top-0 sm:left-auto sm:bottom-0 sm:w-full sm:max-w-md bg-white shadow-2xl border-t sm:border-t-0 sm:border-l border-slate-200 rounded-t-2xl sm:rounded-none flex flex-col max-h-[84dvh] sm:max-h-none sm:h-full translate-y-full sm:translate-y-0 sm:translate-x-full transition-transform duration-250 ease-out">
+            <!-- 모바일 드래그 핸들 -->
+            <div class="sm:hidden flex justify-center pt-2 pb-1 shrink-0">
+                <span class="w-10 h-1 rounded-full bg-slate-300"></span>
+            </div>
+
+            <!-- 서랍 헤더 -->
+            <div class="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-9 h-9 rounded-xl bg-nurion-600 text-white flex items-center justify-center shadow-xs shrink-0 text-base">
+                        <i class="fa-solid fa-clipboard-list"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="font-extrabold text-sm sm:text-base text-slate-900 truncate">간호사 국시 빠른 참조 치트시트</h3>
+                        <p class="text-[11px] text-slate-500 truncate">문제 풀이 중 정상 수치·공식·법규 기한을 바로 확인하세요.</p>
+                    </div>
+                </div>
+                <button id="ref-drawer-close-btn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 검색 + 3개 탭 -->
+            <div class="px-4 sm:px-5 pt-3 pb-2.5 border-b border-slate-100 space-y-2.5 shrink-0 bg-slate-50/70">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input id="ref-drawer-search" type="search" placeholder="예: ABGA, Na, 네겔레, 9의 법칙, 1급, 보존기간..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-nurion-500">
+                </div>
+                <div id="ref-drawer-tabs" class="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl">
+                    <button type="button" data-ref-tab="lab" class="py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-extrabold bg-white text-nurion-700 shadow-xs transition-all">① 정상 수치</button>
+                    <button type="button" data-ref-tab="formula" class="py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">② 계산 공식</button>
+                    <button type="button" data-ref-tab="law" class="py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">③ 법규 기한</button>
+                </div>
+            </div>
+
+            <!-- 본문 스크롤 영역 -->
+            <div id="ref-drawer-content" class="flex-1 overflow-y-auto px-4 sm:px-5 py-3.5 space-y-3" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));"></div>
+        </aside>
+    </div>
 
     <script>
     (function () {
@@ -11831,6 +11957,7 @@
         const GUEST_BOOKMARKS_KEY = 'nurion_guest_bookmarks_v1';
         const GUEST_PROGRESS_KEY = 'nurion_guest_progress_v1';
         const GUEST_SESSIONS_KEY = 'nurion_guest_quiz_sessions_v1';
+        const HIGHLIGHTS_KEY = 'nurion_highlights_v1';
         const ADDED_QUESTIONS_CACHE_KEY = 'nurion_cached_added_questions_v1';
         const BUILTIN_OVERRIDES_CACHE_KEY = 'nurion_cached_builtin_overrides_v1';
         const FILTERS_CACHE_KEY = 'nurion_cached_settings_filters_v1';
@@ -11873,6 +12000,9 @@
         let currentIndex = 0;
         let sessionAnswers = {};
         let quizSessions = {};
+        let stemHighlights = {};
+        let pendingHighlightSelection = null;
+        let highlightSelectionTimer = null;
         let currentSessionId = null;
         let currentSessionTitle = '';
         let currentSessionCreatedAt = 0;
@@ -12387,9 +12517,12 @@
             pendingGate.classList.toggle('hidden', state !== 'pending' && state !== 'rejected');
             header.classList.toggle('hidden', state !== 'approved');
             main.classList.toggle('hidden', state !== 'approved');
+            const refFab = document.getElementById('ref-drawer-fab');
+            if (refFab) refFab.classList.toggle('hidden', state !== 'approved');
 
             if (state !== 'approved') {
                 verifyBanner.classList.add('hidden');
+                if (typeof closeRefDrawer === 'function') closeRefDrawer();
             }
 
             if (state === 'loading') {
@@ -12443,6 +12576,18 @@
             }
         }
 
+        function syncAdminNavVisibility() {
+            const adminOk = isAdminUser(currentUser);
+            const navAdmin = document.getElementById('nav-admin');
+            const navMembers = document.getElementById('nav-members');
+            [navAdmin, navMembers].forEach(el => {
+                if (!el) return;
+                el.classList.toggle('hidden', !adminOk);
+                el.style.display = adminOk ? '' : 'none';
+                el.setAttribute('aria-hidden', adminOk ? 'false' : 'true');
+            });
+        }
+
         function renderAuthHeader() {
             const container = document.getElementById('auth-header-area');
             const banner = document.getElementById('email-verify-banner');
@@ -12454,10 +12599,12 @@
             const bankBulkActionBar = document.getElementById('bank-bulk-action-bar');
             const quizFilterMgrBtn = document.getElementById('quiz-open-filter-mgr-btn');
 
+            syncAdminNavVisibility();
+
             if (!currentUser) {
                 banner.classList.add('hidden');
-                navAdmin.classList.add('hidden');
-                if (navMembers) navMembers.classList.add('hidden');
+                if (navAdmin) { navAdmin.classList.add('hidden'); navAdmin.style.display = 'none'; }
+                if (navMembers) { navMembers.classList.add('hidden'); navMembers.style.display = 'none'; }
                 if (bankAdminBtn) bankAdminBtn.classList.add('hidden');
                 if (bankAdminScopeFilter) {
                     bankAdminScopeFilter.classList.add('hidden');
@@ -12577,27 +12724,38 @@
         }
 
         function switchTab(tabName) {
-            if ((tabName === 'admin' || tabName === 'members') && !isAdminUser(currentUser)) {
+            const adminOk = isAdminUser(currentUser);
+            if ((tabName === 'admin' || tabName === 'members') && !adminOk) {
                 showToast('인증된 관리자 계정으로 로그인해야 접근할 수 있습니다.', 'error');
-                return;
+                tabName = 'quiz';
+                if (/^#\/?(admin|members)/i.test(window.location.hash || '')) {
+                    try {
+                        history.replaceState(null, '', window.location.pathname + window.location.search);
+                    } catch {}
+                }
+            }
+            if (!['quiz', 'wrong', 'bank', 'admin', 'members'].includes(tabName)) {
+                tabName = 'quiz';
             }
             currentTab = tabName;
             ['quiz', 'wrong', 'bank', 'admin', 'members'].forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
                 const btn = document.getElementById(`nav-${t}`);
                 if (!sec || !btn) return;
-                sec.classList.toggle('hidden', t !== tabName);
-                if (t === tabName) {
+                const isRestrictedAdminTab = (t === 'admin' || t === 'members') && !adminOk;
+                sec.classList.toggle('hidden', isRestrictedAdminTab || t !== tabName);
+                if (t === tabName && !isRestrictedAdminTab) {
                     btn.className = 'px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-white text-nurion-600 shadow-xs flex items-center gap-1.5';
                 } else {
                     btn.className = 'px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5';
                 }
             });
+            syncAdminNavVisibility();
 
             if (tabName === 'wrong') renderWrongNotes();
             if (tabName === 'bank') renderBankList();
-            if (tabName === 'admin' && isAdminUser(currentUser)) renderAdminDashboard();
-            if (tabName === 'members' && isAdminUser(currentUser)) renderMembersDashboard();
+            if (tabName === 'admin' && adminOk) renderAdminDashboard();
+            if (tabName === 'members' && adminOk) renderMembersDashboard();
         }
 
         // =========================================================================
@@ -12967,11 +13125,15 @@
                     chosenIdx: null,
                     isCorrect: null,
                     shuffledOptions: indexedOpts.map(o => o.text),
-                    correctIdx
+                    correctIdx,
+                    eliminatedIndices: [],
+                    isUncertain: false
                 };
             }
 
             const state = sessionAnswers[currentIndex];
+            if (!Array.isArray(state.eliminatedIndices)) state.eliminatedIndices = [];
+            if (typeof state.isUncertain !== 'boolean') state.isUncertain = false;
 
             document.getElementById('q-source-tag').textContent = formatSourceYearBadge(q);
             document.getElementById('q-subject-tag').textContent = q.subject;
@@ -12979,7 +13141,8 @@
             document.getElementById('q-domain-tag').textContent = q.domain || '기본';
             document.getElementById('q-added-tag').classList.toggle('hidden', Boolean(q.isBuiltin));
             document.getElementById('q-origin-tag').textContent = q.origin || `문항 #${q.id}`;
-            document.getElementById('q-text').textContent = q.q;
+            hideHighlightToolbar();
+            renderQuizStemWithHighlights(q);
 
             const hist = solvedHistory[qKey(q.id)];
             const solvedTag = document.getElementById('q-solved-tag');
@@ -12991,6 +13154,7 @@
             }
 
             updateQuizBookmarkButton(q.id);
+            updateQuizUncertainButton();
 
             document.getElementById('stat-current').textContent = currentIndex + 1;
             document.getElementById('stat-total').textContent = sessionQueue.length;
@@ -13006,13 +13170,14 @@
 
             const optsContainer = document.getElementById('q-options');
             optsContainer.innerHTML = '';
+            const isAnswered = state.chosenIdx !== null;
+            const elimHint = document.getElementById('q-options-elim-hint');
+            if (elimHint) elimHint.classList.toggle('hidden', isAnswered);
 
             state.shuffledOptions.forEach((optText, idx) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                const isAnswered = state.chosenIdx !== null;
                 const isChosen = state.chosenIdx === idx;
                 const isRight = state.correctIdx === idx;
+                const isEliminated = !isAnswered && state.eliminatedIndices.includes(idx);
 
                 let cardStyle = 'bg-white border-slate-200 hover:border-nurion-500 hover:bg-nurion-50/40 text-slate-800';
                 let badgeHtml = '';
@@ -13027,11 +13192,51 @@
                     } else {
                         cardStyle = 'bg-slate-50/70 border-slate-200 text-slate-400';
                     }
+                } else if (isEliminated) {
+                    cardStyle = 'bg-slate-50 border-slate-200 text-slate-400 opt-eliminated';
                 }
 
-                btn.className = `w-full text-left p-3.5 sm:p-4 rounded-xl border-2 transition-all flex items-start gap-3 ${cardStyle} ${isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.995]'}`;
+                const row = document.createElement('div');
+                row.className = 'flex items-stretch gap-1.5';
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `flex-1 min-w-0 text-left p-3.5 sm:p-4 rounded-xl border-2 transition-all flex items-start gap-3 ${cardStyle} ${isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.995]'}`;
                 btn.disabled = isAnswered;
-                btn.onclick = () => selectOption(idx);
+
+                let longPressTimer = null;
+                let longPressFired = false;
+
+                if (!isAnswered) {
+                    btn.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        toggleEliminateOption(idx);
+                    });
+                    btn.addEventListener('touchstart', () => {
+                        longPressFired = false;
+                        longPressTimer = setTimeout(() => {
+                            longPressFired = true;
+                            toggleEliminateOption(idx);
+                        }, 480);
+                    }, { passive: true });
+                    const cancelLongPress = () => {
+                        if (longPressTimer) {
+                            clearTimeout(longPressTimer);
+                            longPressTimer = null;
+                        }
+                    };
+                    btn.addEventListener('touchend', cancelLongPress, { passive: true });
+                    btn.addEventListener('touchmove', cancelLongPress, { passive: true });
+                    btn.addEventListener('touchcancel', cancelLongPress, { passive: true });
+                }
+
+                btn.onclick = () => {
+                    if (longPressFired) {
+                        longPressFired = false;
+                        return;
+                    }
+                    selectOption(idx);
+                };
 
                 btn.innerHTML = `
                     <span class="shrink-0 w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold mt-0.5 ${
@@ -13039,25 +13244,48 @@
                         isAnswered && isChosen ? 'bg-rose-600 text-white' :
                         'bg-slate-100 text-slate-700'
                     }">${CIRCLE_NUMS[idx] || ''}</span>
-                    <span class="text-sm sm:text-base leading-snug flex-1">${escapeHtml(optText)}</span>
+                    <span class="opt-text-label text-sm sm:text-base leading-snug flex-1">${escapeHtml(optText)}</span>
                     ${badgeHtml}
                 `;
-                optsContainer.appendChild(btn);
+                row.appendChild(btn);
+
+                if (!isAnswered) {
+                    const elimBtn = document.createElement('button');
+                    elimBtn.type = 'button';
+                    elimBtn.title = isEliminated ? '소거 취소(복원)' : '오답 선지 소거(취소선)';
+                    elimBtn.setAttribute('aria-label', isEliminated ? '선지 복원' : '선지 소거');
+                    elimBtn.className = isEliminated
+                        ? 'shrink-0 w-9 sm:w-10 rounded-xl border-2 border-slate-300 bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-xs flex items-center justify-center transition-colors cursor-pointer'
+                        : 'shrink-0 w-9 sm:w-10 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 text-slate-400 font-extrabold text-sm flex items-center justify-center transition-colors cursor-pointer';
+                    elimBtn.innerHTML = isEliminated ? '<i class="fa-solid fa-rotate-left text-xs"></i>' : '×';
+                    elimBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        toggleEliminateOption(idx);
+                    });
+                    row.appendChild(elimBtn);
+                }
+
+                optsContainer.appendChild(row);
             });
 
             const fbArea = document.getElementById('answer-feedback-area');
             const correctCard = document.getElementById('correct-card');
             const wrongCard = document.getElementById('wrong-card');
+            const correctUncertainBadge = document.getElementById('correct-uncertain-badge');
 
             if (state.chosenIdx !== null) {
                 fbArea.classList.remove('hidden');
                 if (state.isCorrect) {
                     correctCard.classList.remove('hidden');
                     wrongCard.classList.add('hidden');
+                    if (correctUncertainBadge) {
+                        correctUncertainBadge.classList.toggle('hidden', !state.isUncertain);
+                    }
                     document.getElementById('correct-exp-text').textContent = q.exp;
                 } else {
                     correctCard.classList.add('hidden');
                     wrongCard.classList.remove('hidden');
+                    if (correctUncertainBadge) correctUncertainBadge.classList.add('hidden');
                     document.getElementById('fb-my-choice').textContent = `${CIRCLE_NUMS[state.chosenIdx] || ''} ${state.shuffledOptions[state.chosenIdx] || ''}`;
                     const rightOptText = state.correctIdx >= 0
                         ? `${CIRCLE_NUMS[state.correctIdx] || ''} ${state.shuffledOptions[state.correctIdx] || ''}`
@@ -13069,6 +13297,7 @@
                 fbArea.classList.add('hidden');
                 correctCard.classList.add('hidden');
                 wrongCard.classList.add('hidden');
+                if (correctUncertainBadge) correctUncertainBadge.classList.add('hidden');
             }
 
             document.getElementById('prev-q-btn').disabled = currentIndex === 0;
@@ -13095,6 +13324,561 @@
             }
         }
 
+        function toggleEliminateOption(optIdx) {
+            const state = sessionAnswers[currentIndex];
+            if (!state || state.chosenIdx !== null) return;
+            if (!Array.isArray(state.eliminatedIndices)) state.eliminatedIndices = [];
+            const pos = state.eliminatedIndices.indexOf(optIdx);
+            if (pos >= 0) {
+                state.eliminatedIndices.splice(pos, 1);
+            } else {
+                state.eliminatedIndices.push(optIdx);
+            }
+            renderCurrentQuestion();
+        }
+
+        function updateQuizUncertainButton() {
+            const btn = document.getElementById('quiz-uncertain-btn');
+            if (!btn) return;
+            const state = sessionAnswers[currentIndex];
+            const active = Boolean(state && state.isUncertain);
+            if (active) {
+                btn.className = 'px-2.5 py-1 rounded-lg border border-purple-400 bg-purple-50 text-purple-700 ring-1 ring-purple-300 transition-colors flex items-center gap-1 text-xs font-extrabold';
+                btn.innerHTML = '<span>❓ 헷갈림(찍음) ON</span>';
+            } else {
+                btn.className = 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-purple-50 hover:border-purple-300 text-slate-600 transition-colors flex items-center gap-1 text-xs font-bold';
+                btn.innerHTML = '<span>❓ 헷갈림(찍음)</span>';
+            }
+        }
+
+        function toggleQuizUncertain() {
+            const state = sessionAnswers[currentIndex];
+            const q = sessionQueue[currentIndex];
+            if (!state || !q) return;
+
+            state.isUncertain = !state.isUncertain;
+            updateQuizUncertainButton();
+
+            // 이미 정답으로 채점된 문항에서 뒤늦게 헷갈림 체크를 켠 경우에도 즉시 오답노트 자동 편입
+            if (state.isUncertain && state.chosenIdx !== null && state.isCorrect) {
+                const key = qKey(q.id);
+                const now = Date.now();
+                const chosenText = state.shuffledOptions?.[state.chosenIdx] || '';
+                const chosenOrigIdx = Array.isArray(q.opts) ? q.opts.indexOf(chosenText) : -1;
+                const prevW = wrongNotes[key] || { wrongCount: 0 };
+                wrongNotes[key] = {
+                    ...prevW,
+                    questionId: key,
+                    wrongCount: Math.max(1, Number(prevW.wrongCount) || 0),
+                    lastWrongAt: todayKr(),
+                    lastWrongOrigIdx: chosenOrigIdx,
+                    lastWrongChoiceText: chosenText,
+                    isGuessedCorrect: true,
+                    uncertainChecked: true,
+                    updatedAtMs: now
+                };
+                persistCurrentStateLocally();
+                updateHeaderBadges();
+                syncWrongNoteToCloud(key, wrongNotes[key]);
+                const badge = document.getElementById('correct-uncertain-badge');
+                if (badge) badge.classList.remove('hidden');
+                showToast('❓ 헷갈림(찍어서 맞힘)으로 오답노트에 자동 편입되었습니다.', 'info');
+            } else if (state.isUncertain) {
+                showToast('❓ 헷갈림 체크 ON — 정답을 맞혀도 오답노트에 자동 편입됩니다.');
+            } else {
+                const badge = document.getElementById('correct-uncertain-badge');
+                if (badge) badge.classList.add('hidden');
+            }
+        }
+
+        // =========================================================================
+        // 10-C. 지문 핵심 키워드 형광펜(하이라이트) 저장·렌더링·편집 (nurion_highlights_v1)
+        // =========================================================================
+        function loadHighlightsFromStorage() {
+            const parsed = safeJsonParse(localStorage.getItem(HIGHLIGHTS_KEY), {});
+            stemHighlights = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        }
+
+        function saveHighlightsToStorage() {
+            try {
+                localStorage.setItem(HIGHLIGHTS_KEY, JSON.stringify(stemHighlights));
+            } catch (e) {
+                console.warn('saveHighlightsToStorage error:', e);
+            }
+        }
+
+        function normalizeHighlightRanges(ranges, textLen) {
+            if (!Array.isArray(ranges) || textLen <= 0) return [];
+            const valid = ranges
+                .map(r => ({
+                    start: Math.max(0, Math.min(textLen, Number(r.start) || 0)),
+                    end: Math.max(0, Math.min(textLen, Number(r.end) || 0))
+                }))
+                .filter(r => r.end > r.start)
+                .sort((a, b) => a.start - b.start || a.end - b.end);
+
+            const merged = [];
+            for (const r of valid) {
+                const prev = merged[merged.length - 1];
+                if (prev && r.start <= prev.end) {
+                    prev.end = Math.max(prev.end, r.end);
+                } else {
+                    merged.push({ ...r });
+                }
+            }
+            return merged;
+        }
+
+        function renderHighlightedStemHtml(q, interactive = false) {
+            const text = String(q?.q ?? '');
+            const key = qKey(q?.id ?? '');
+            const ranges = normalizeHighlightRanges(stemHighlights[key], text.length);
+            if (ranges.length === 0) return escapeHtml(text);
+
+            let html = '';
+            let cursor = 0;
+            ranges.forEach((r, idx) => {
+                if (r.start > cursor) {
+                    html += escapeHtml(text.slice(cursor, r.start));
+                }
+                const attrs = interactive
+                    ? ` data-hl-qid="${escapeHtml(key)}" data-hl-idx="${idx}" title="클릭하여 형광펜 해제"`
+                    : '';
+                html += `<mark class="nurion-hl"${attrs}>${escapeHtml(text.slice(r.start, r.end))}</mark>`;
+                cursor = r.end;
+            });
+            if (cursor < text.length) {
+                html += escapeHtml(text.slice(cursor));
+            }
+            return html;
+        }
+
+        function renderQuizStemWithHighlights(q) {
+            const qTextEl = document.getElementById('q-text');
+            if (!qTextEl || !q) return;
+            qTextEl.innerHTML = renderHighlightedStemHtml(q, true);
+            const clearBtn = document.getElementById('q-clear-hl-btn');
+            if (clearBtn) {
+                const key = qKey(q.id);
+                const hasHl = Array.isArray(stemHighlights[key]) && stemHighlights[key].length > 0;
+                clearBtn.classList.toggle('hidden', !hasHl);
+            }
+        }
+
+        function hideHighlightToolbar() {
+            const bar = document.getElementById('stem-hl-toolbar');
+            if (bar) bar.classList.add('hidden');
+            pendingHighlightSelection = null;
+        }
+
+        function getSelectionOffsetsWithinElement(container, range) {
+            let start = -1;
+            let end = -1;
+            let offset = 0;
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+            let node;
+            while ((node = walker.nextNode())) {
+                const len = node.nodeValue ? node.nodeValue.length : 0;
+                if (node === range.startContainer) {
+                    start = offset + range.startOffset;
+                }
+                if (node === range.endContainer) {
+                    end = offset + range.endOffset;
+                    break;
+                }
+                offset += len;
+            }
+            if (start < 0 || end < 0) return null;
+            return start <= end ? { start, end } : { start: end, end: start };
+        }
+
+        function checkStemSelectionAndShowToolbar() {
+            const qTextEl = document.getElementById('q-text');
+            const bar = document.getElementById('stem-hl-toolbar');
+            const q = sessionQueue[currentIndex];
+            if (!qTextEl || !bar || !q || currentTab !== 'quiz') {
+                hideHighlightToolbar();
+                return;
+            }
+
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+                hideHighlightToolbar();
+                return;
+            }
+
+            const range = sel.getRangeAt(0);
+            if (!qTextEl.contains(range.startContainer) || !qTextEl.contains(range.endContainer)) {
+                hideHighlightToolbar();
+                return;
+            }
+
+            const selectedStr = sel.toString();
+            if (!selectedStr || !selectedStr.trim()) {
+                hideHighlightToolbar();
+                return;
+            }
+
+            const offsets = getSelectionOffsetsWithinElement(qTextEl, range);
+            if (!offsets || offsets.end <= offsets.start) {
+                hideHighlightToolbar();
+                return;
+            }
+
+            pendingHighlightSelection = {
+                qid: qKey(q.id),
+                start: offsets.start,
+                end: offsets.end
+            };
+
+            const rect = range.getBoundingClientRect();
+            bar.classList.remove('hidden');
+            const barW = bar.offsetWidth || 168;
+            const barH = bar.offsetHeight || 38;
+            let left = rect.left + (rect.width / 2) - (barW / 2);
+            left = Math.max(10, Math.min(window.innerWidth - barW - 10, left));
+            let top = rect.top - barH - 10;
+            if (top < 12) {
+                top = Math.min(window.innerHeight - barH - 12, rect.bottom + 10);
+            }
+            bar.style.left = `${Math.round(left)}px`;
+            bar.style.top = `${Math.round(top)}px`;
+        }
+
+        function applyPendingStemHighlight() {
+            const q = sessionQueue[currentIndex];
+            if (!pendingHighlightSelection || !q || pendingHighlightSelection.qid !== qKey(q.id)) {
+                hideHighlightToolbar();
+                return;
+            }
+            const { qid, start, end } = pendingHighlightSelection;
+            const prev = Array.isArray(stemHighlights[qid]) ? stemHighlights[qid] : [];
+            const next = normalizeHighlightRanges([...prev, { start, end }], String(q.q || '').length);
+            if (next.length > 0) {
+                stemHighlights[qid] = next;
+            } else {
+                delete stemHighlights[qid];
+            }
+            saveHighlightsToStorage();
+            try { window.getSelection()?.removeAllRanges(); } catch {}
+            hideHighlightToolbar();
+            renderQuizStemWithHighlights(q);
+            if (currentTab === 'wrong') renderWrongNotes();
+            if (currentTab === 'bank') renderBankList();
+        }
+
+        function removePendingStemHighlight() {
+            const q = sessionQueue[currentIndex];
+            if (!pendingHighlightSelection || !q || pendingHighlightSelection.qid !== qKey(q.id)) {
+                hideHighlightToolbar();
+                return;
+            }
+            const { qid, start, end } = pendingHighlightSelection;
+            const prev = normalizeHighlightRanges(stemHighlights[qid], String(q.q || '').length);
+            const next = [];
+            for (const r of prev) {
+                if (r.end <= start || r.start >= end) {
+                    next.push(r);
+                } else {
+                    if (r.start < start) next.push({ start: r.start, end: start });
+                    if (r.end > end) next.push({ start: end, end: r.end });
+                }
+            }
+            if (next.length > 0) {
+                stemHighlights[qid] = next;
+            } else {
+                delete stemHighlights[qid];
+            }
+            saveHighlightsToStorage();
+            try { window.getSelection()?.removeAllRanges(); } catch {}
+            hideHighlightToolbar();
+            renderQuizStemWithHighlights(q);
+            showToast('선택 구간의 형광펜을 지웠습니다.');
+        }
+
+        function removeSingleStemHighlightByIndex(qid, hlIdx) {
+            const q = sessionQueue[currentIndex];
+            const prev = Array.isArray(stemHighlights[qid]) ? [...stemHighlights[qid]] : [];
+            if (hlIdx < 0 || hlIdx >= prev.length) return;
+            prev.splice(hlIdx, 1);
+            if (prev.length > 0) {
+                stemHighlights[qid] = prev;
+            } else {
+                delete stemHighlights[qid];
+            }
+            saveHighlightsToStorage();
+            if (q && qKey(q.id) === qid) renderQuizStemWithHighlights(q);
+            showToast('형광펜 표시가 해제되었습니다.');
+        }
+
+        function clearCurrentStemHighlights() {
+            const q = sessionQueue[currentIndex];
+            if (!q) return;
+            const qid = qKey(q.id);
+            if (!stemHighlights[qid]) return;
+            delete stemHighlights[qid];
+            saveHighlightsToStorage();
+            hideHighlightToolbar();
+            renderQuizStemWithHighlights(q);
+            showToast('이 문항의 형광펜을 모두 지웠습니다.');
+        }
+
+        // =========================================================================
+        // 10-D. 정상 수치 & 법규·계산 공식 빠른 참조 치트시트 서랍 (Drawer)
+        // =========================================================================
+        let activeRefDrawerTab = 'lab';
+
+        const REFERENCE_CHEATSHEET_DATA = {
+            lab: [
+                {
+                    group: 'ABGA (동맥혈 가스분석)',
+                    badge: '호흡·산염기',
+                    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+                    items: [
+                        { label: 'pH', value: '7.35 ~ 7.45', note: '7.35 미만 산증 / 7.45 초과 알칼리증' },
+                        { label: 'PaCO₂', value: '35 ~ 45 mmHg', note: '호흡성 지표 (증가 시 호흡성 산증)' },
+                        { label: 'PaO₂', value: '80 ~ 100 mmHg', note: '60 mmHg 미만 시 저산소혈증' },
+                        { label: 'HCO₃⁻', value: '22 ~ 26 mEq/L', note: '대사성 지표 (감소 시 대사성 산증)' },
+                        { label: 'SaO₂', value: '95 ~ 100%', note: '동맥혈 산소포화도' }
+                    ]
+                },
+                {
+                    group: '전해질 (Electrolytes)',
+                    badge: '수분·전해질',
+                    badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+                    items: [
+                        { label: 'Na⁺ (나트륨)', value: '135 ~ 145 mEq/L', note: '세포외액 주요 양이온·삼투압 유지' },
+                        { label: 'K⁺ (칼륨)', value: '3.5 ~ 5.0 mEq/L', note: '세포내액 주요 양이온·심장 부정맥 주의' },
+                        { label: 'Ca²⁺ (칼슘)', value: '8.5 ~ 10.5 mg/dL', note: '저칼슘 시 Trousseau·Chvostek 징후' },
+                        { label: 'Mg²⁺ (마그네슘)', value: '1.5 ~ 2.5 mEq/L', note: '자간전증 MgSO₄ 투여 시 심부건반사 확인' },
+                        { label: 'Cl⁻ (염소)', value: '98 ~ 106 mEq/L', note: '세포외액 주요 음이온' },
+                        { label: 'P (인)', value: '2.5 ~ 4.5 mg/dL', note: '칼슘과 반비례 관계' }
+                    ]
+                },
+                {
+                    group: '혈액 검사 (CBC)',
+                    badge: '혈액계',
+                    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+                    items: [
+                        { label: 'Hb (혈색소)', value: '남 13~17 / 여 12~16 g/dL', note: '빈혈 판정 핵심 기준' },
+                        { label: 'Hct (적혈구용적률)', value: '남 40~52% / 여 36~46%', note: '탈수 시 상승, 출혈·빈혈 시 감소' },
+                        { label: 'WBC (백혈구)', value: '4,000 ~ 10,000 /mm³', note: '감염 시 증가, 호중구 감소 시 역격리' },
+                        { label: 'Platelet (혈소판)', value: '15만 ~ 40만 /mm³', note: '5만 미만 출혈 위험, 2만 미만 자연출혈' }
+                    ]
+                },
+                {
+                    group: '간 · 신장 · 혈당 · 응고',
+                    badge: '간·신장',
+                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+                    items: [
+                        { label: 'BUN (혈중요소질소)', value: '8 ~ 20 mg/dL', note: '신기능 및 단백질 대사·탈수 지표' },
+                        { label: 'Creatinine (크레아티닌)', value: '0.6 ~ 1.2 mg/dL', note: '신장 사구체 여과율(GFR) 특이 지표' },
+                        { label: 'AST(GOT) / ALT(GPT)', value: '0 ~ 40 U/L', note: '간세포 손상 지표 (ALT가 간 특이적)' },
+                        { label: '공복혈당 / HbA1c', value: '70~100 mg/dL / 4.0~5.6%', note: '당뇨 진단: 공복 ≥126, HbA1c ≥6.5%' },
+                        { label: 'PT INR / aPTT', value: '0.8~1.2 / 25~35초', note: '와파린(INR 2~3), 헤파린(aPTT 1.5~2.5배)' }
+                    ]
+                },
+                {
+                    group: '활력징후 (성인 · 아동 · 영아)',
+                    badge: '기본간호',
+                    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                    items: [
+                        { label: '성인 정상범위', value: '체온 36.5~37.5℃ · 맥박 60~100 · 호흡 12~20', note: '혈압 120/80 mmHg 미만' },
+                        { label: '아동 (학령기)', value: '맥박 75~110회/분 · 호흡 18~25회/분', note: '혈압 약 90~110 / 60~75 mmHg' },
+                        { label: '영아 (1세 미만)', value: '맥박 100~160회/분 · 호흡 30~50회/분', note: '혈압 약 70~95 / 50~65 mmHg (심첨맥박 1분 측정)' }
+                    ]
+                }
+            ],
+            formula: [
+                {
+                    group: '수액 주입 속도 계산',
+                    badge: '필수 출제',
+                    badgeClass: 'bg-nurion-50 text-nurion-700 border-nurion-200',
+                    items: [
+                        { label: '분당 방울수 (gtt/분)', value: '총 주입량(mL) × 방울수(20 또는 60) ÷ 총 시간(분)', note: '성인 일반 수액세트 20 gtt/mL, 소아·정밀세트 60 gtt/mL' },
+                        { label: '시간당 주입량 (mL/hr)', value: '총 주입량(mL) ÷ 총 주입 시간(hr)', note: '20 gtt/mL 세트 빠른 계산: gtt/분 = (mL/hr) ÷ 3' }
+                    ]
+                },
+                {
+                    group: '약물 용량 계산',
+                    badge: '투약간호',
+                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    items: [
+                        { label: '기본 투여량 공식', value: '(처방 용량 ÷ 보유 용량) × 용매량(mL 또는 정)', note: '단위 통일 필수: 1 g = 1,000 mg / 1 mg = 1,000 mcg' },
+                        { label: '체중당 용량 계산', value: '처방 용량(mg/kg) × 대상자 체중(kg)', note: '분할 투여(bid, tid, qid) 시 1회 용량과 1일 총량 구분' }
+                    ]
+                },
+                {
+                    group: '분만예정일 (네겔레 법칙)',
+                    badge: '모성간호',
+                    badgeClass: 'bg-pink-50 text-pink-700 border-pink-200',
+                    items: [
+                        { label: 'Naegele 법칙 (LMP 기준)', value: '마지막 월경 시작일에서 월 -3 (또는 +9), 일 +7', note: 'LMP가 1~3월이면 월 +9, 4~12월이면 월 -3 후 연도 +1' }
+                    ]
+                },
+                {
+                    group: '화상 면적 (성인 9의 법칙)',
+                    badge: '성인간호',
+                    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+                    items: [
+                        { label: 'Rule of Nines (합계 100%)', value: '머리·목 9% / 양팔 각 9% / 몸통 앞 18%·뒤 18% / 양다리 각 18% / 회음부 1%', note: 'Parkland 수액공식(24h): 4 mL × 체중(kg) × 화상면적(%) — 처음 8시간에 절반 투여' }
+                    ]
+                },
+                {
+                    group: '소아 약용량 공식 (Clark · Young · Fried)',
+                    badge: '아동간호',
+                    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+                    items: [
+                        { label: 'Clark 공식 (체중 기준)', value: '(소아 체중(lb) ÷ 150) × 성인 용량', note: 'kg 기준: (체중(kg) ÷ 68) × 성인 용량 (1 kg ≈ 2.2 lb)' },
+                        { label: 'Young 공식 (연령, 1~12세)', value: '[연령(세) ÷ (연령 + 12)] × 성인 용량', note: '1세 이상 ~ 12세 이하 소아 적용' },
+                        { label: 'Fried 공식 (영아, 1세 미만)', value: '(월령(개월) ÷ 150) × 성인 용량', note: '1세 미만 영아 적용' }
+                    ]
+                }
+            ],
+            law: [
+                {
+                    group: '감염병 등급별 신고 기한 (감염병예방법)',
+                    badge: '매년 출제',
+                    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+                    items: [
+                        { label: '제1급 감염병', value: '즉시 신고 (구두·전화 우선 → 신고서)', note: '에볼라, 사스, 메르스, 탄저, 페스트, 두창 등 음압격리 필요' },
+                        { label: '제2급 감염병', value: '24시간 이내 신고', note: '결핵, 수두, 홍역, 콜레라, 장티푸스, A형간염, 백일해, 풍진 등' },
+                        { label: '제3급 감염병', value: '24시간 이내 신고', note: '파상풍, B형·C형간염, 일본뇌염, 말라리아, 쯔쯔가무시증, AIDS 등' },
+                        { label: '제4급 감염병', value: '7일 이내 신고 (표본감시)', note: '인플루엔자, 매독, 수족구병, 기생충감염병, 노로바이러스 등' }
+                    ]
+                },
+                {
+                    group: '진료기록·간호기록부·처방전 보존 기간 (의료법)',
+                    badge: '의료법 핵심',
+                    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                    items: [
+                        { label: '10년 보존', value: '진료기록부 · 수술기록 · 조산기록부', note: '가장 긴 보존 기간 (진·수·조 10년)' },
+                        { label: '5년 보존', value: '간호기록부 · 검사소견기록 · 방사선 사진 및 소견서 · 환자 명부', note: '간호기록부·검사·영상·환자명부 = 5년' },
+                        { label: '3년 보존', value: '진단서 등의 부본', note: '사망진단서·출생증명서 등 부본' },
+                        { label: '2년 보존', value: '처방전', note: '가장 짧은 보존 기간 (처방전 2년)' }
+                    ]
+                },
+                {
+                    group: '간호사 면허 신고 · 보수교육 · 의료기관 신고',
+                    badge: '면허·자격',
+                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+                    items: [
+                        { label: '면허 신고 주기', value: '최초 면허 취득 후 3년마다 신고', note: '보건복지부장관에게 취업상황 등 신고 (미신고 시 효력 정지 가능)' },
+                        { label: '보수교육 이수', value: '매년 8시간 이상 이수', note: '면허 신고를 위해 보수교육 이수·면제·유예 확인 필요' },
+                        { label: '의료기관 휴·폐업 신고', value: '휴·폐업 예정일 전까지 신고', note: '시장·군수·구청장 신고 / 진료기록부는 보건소장 이관(또는 보관계획서)' }
+                    ]
+                }
+            ]
+        };
+
+        function renderRefDrawerContent() {
+            const container = document.getElementById('ref-drawer-content');
+            const searchEl = document.getElementById('ref-drawer-search');
+            const tabsEl = document.getElementById('ref-drawer-tabs');
+            if (!container) return;
+
+            const keyword = (searchEl?.value || '').trim().toLowerCase();
+
+            if (tabsEl) {
+                tabsEl.querySelectorAll('button[data-ref-tab]').forEach(btn => {
+                    const isAct = !keyword && btn.dataset.refTab === activeRefDrawerTab;
+                    btn.className = isAct
+                        ? 'py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-extrabold bg-white text-nurion-700 shadow-xs transition-all'
+                        : 'py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-slate-600 hover:text-slate-900 transition-all';
+                });
+            }
+
+            let sections = [];
+            if (keyword) {
+                const allGroups = [
+                    ...REFERENCE_CHEATSHEET_DATA.lab,
+                    ...REFERENCE_CHEATSHEET_DATA.formula,
+                    ...REFERENCE_CHEATSHEET_DATA.law
+                ];
+                allGroups.forEach(sec => {
+                    const groupHit = `${sec.group} ${sec.badge}`.toLowerCase().includes(keyword);
+                    const matchedItems = groupHit
+                        ? sec.items
+                        : sec.items.filter(it => `${it.label} ${it.value} ${it.note || ''}`.toLowerCase().includes(keyword));
+                    if (matchedItems.length > 0) {
+                        sections.push({ ...sec, items: matchedItems });
+                    }
+                });
+            } else {
+                sections = REFERENCE_CHEATSHEET_DATA[activeRefDrawerTab] || REFERENCE_CHEATSHEET_DATA.lab;
+            }
+
+            if (sections.length === 0) {
+                container.innerHTML = `
+                    <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-xs text-slate-500 space-y-1">
+                        <i class="fa-solid fa-magnifying-glass text-lg text-slate-300"></i>
+                        <p class="font-bold text-slate-600">'${escapeHtml(searchEl?.value || '')}'에 해당하는 항목이 없습니다.</p>
+                        <p>다른 키워드(예: ABGA, Na, 네겔레, 1급, 5년)로 검색해 보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = sections.map(sec => `
+                <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                    <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(sec.group)}</span>
+                        <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${sec.badgeClass}">${escapeHtml(sec.badge)}</span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${sec.items.map(it => `
+                            <div class="px-3.5 py-2.5 space-y-1">
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                                    <span class="text-xs font-extrabold text-slate-700">${escapeHtml(it.label)}</span>
+                                    <span class="text-xs sm:text-[13px] font-extrabold text-nurion-700 break-keep">${escapeHtml(it.value)}</span>
+                                </div>
+                                ${it.note ? `<p class="text-[11px] text-slate-500 leading-snug">${escapeHtml(it.note)}</p>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openRefDrawer(tabKey = null) {
+            if (tabKey && REFERENCE_CHEATSHEET_DATA[tabKey]) {
+                activeRefDrawerTab = tabKey;
+            }
+            const root = document.getElementById('ref-drawer-root');
+            const backdrop = document.getElementById('ref-drawer-backdrop');
+            const panel = document.getElementById('ref-drawer-panel');
+            if (!root || !backdrop || !panel) return;
+
+            renderRefDrawerContent();
+            root.classList.remove('hidden');
+            root.setAttribute('aria-hidden', 'false');
+
+            requestAnimationFrame(() => {
+                backdrop.classList.remove('opacity-0');
+                backdrop.classList.add('opacity-100');
+                panel.classList.remove('translate-y-full', 'sm:translate-x-full');
+                panel.classList.add('translate-y-0', 'sm:translate-x-0');
+            });
+        }
+
+        function closeRefDrawer() {
+            const root = document.getElementById('ref-drawer-root');
+            const backdrop = document.getElementById('ref-drawer-backdrop');
+            const panel = document.getElementById('ref-drawer-panel');
+            if (!root || root.classList.contains('hidden')) return;
+
+            backdrop.classList.remove('opacity-100');
+            backdrop.classList.add('opacity-0');
+            panel.classList.remove('translate-y-0', 'sm:translate-x-0');
+            panel.classList.add('translate-y-full', 'sm:translate-x-full');
+            root.setAttribute('aria-hidden', 'true');
+            setTimeout(() => {
+                if (root.getAttribute('aria-hidden') === 'true') {
+                    root.classList.add('hidden');
+                }
+            }, 240);
+        }
+
         function selectOption(chosenIdx) {
             const state = sessionAnswers[currentIndex];
             if (!state || state.chosenIdx !== null) return;
@@ -13104,6 +13888,7 @@
 
             state.chosenIdx = chosenIdx;
             state.isCorrect = isCorrect;
+            state.eliminatedIndices = [];
 
             const key = qKey(q.id);
             const now = Date.now();
@@ -13125,7 +13910,8 @@
                 updatedAtMs: now
             };
 
-            // 2) 오답 시 오답 노트 자동 기록 (wrongNotes)
+            // 2) 오답 시 또는 '❓ 헷갈림(찍음)' 체크 상태에서 정답 시 오답 노트 자동 편입 (wrongNotes)
+            const isUncertainMarked = Boolean(state.isUncertain);
             if (!isCorrect) {
                 const prevW = wrongNotes[key] || { wrongCount: 0 };
                 wrongNotes[key] = {
@@ -13134,9 +13920,26 @@
                     lastWrongAt: todayKr(),
                     lastWrongOrigIdx: chosenOrigIdx,
                     lastWrongChoiceText: chosenText,
+                    isGuessedCorrect: false,
+                    uncertainChecked: isUncertainMarked,
                     updatedAtMs: now
                 };
                 syncWrongNoteToCloud(key, wrongNotes[key]);
+            } else if (isUncertainMarked) {
+                const prevW = wrongNotes[key] || { wrongCount: 0 };
+                wrongNotes[key] = {
+                    ...prevW,
+                    questionId: key,
+                    wrongCount: Math.max(1, Number(prevW.wrongCount) || 0),
+                    lastWrongAt: todayKr(),
+                    lastWrongOrigIdx: chosenOrigIdx,
+                    lastWrongChoiceText: chosenText,
+                    isGuessedCorrect: true,
+                    uncertainChecked: true,
+                    updatedAtMs: now
+                };
+                syncWrongNoteToCloud(key, wrongNotes[key]);
+                showToast('❓ 헷갈림(찍어서 맞힘)으로 오답노트에 자동 편입되었습니다.', 'info');
             }
 
             // 3) 전체 진행도 업데이트 (progress)
@@ -13768,6 +14571,7 @@
                                 <span class="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-xs font-bold border border-teal-200">${escapeHtml(q.field || '')}</span>
                                 <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">${escapeHtml(q.domain || '')}</span>
                                 <span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-xs font-extrabold">오답 ${meta.wrongCount || 1}회</span>
+                                ${meta.isGuessedCorrect ? `<span class="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-200 text-xs font-extrabold">❓ 헷갈림(찍어서 맞힘)</span>` : ''}
                                 ${q.isDeleted ? `<span class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold">비활성화된 문항(이력 보존)</span>` : ''}
                             </div>
                             <div class="flex items-center gap-1.5">
@@ -13779,7 +14583,7 @@
                                 </button>
                             </div>
                         </div>
-                        <p class="text-sm sm:text-base font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
+                        <p class="text-sm sm:text-base font-bold text-slate-900 whitespace-pre-line">${renderHighlightedStemHtml(q, false)}</p>
                         <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs sm:text-sm text-emerald-950">
                             <div class="font-extrabold text-emerald-700 mb-1">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                             <div class="leading-relaxed whitespace-pre-line">${escapeHtml(q.exp)}</div>
@@ -14264,7 +15068,7 @@
                                         </button>
                                     </div>
                                 </div>
-                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
+                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${renderHighlightedStemHtml(q, false)}</p>
                                 <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                             </div>
                         </div>
@@ -16569,7 +17373,7 @@
                                         ` : ''}
                                     </div>
                                 </div>
-                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${escapeHtml(q.q)}</p>
+                                <p class="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">${renderHighlightedStemHtml(q, false)}</p>
                                 <div class="text-xs text-emerald-700 font-semibold">정답: ${escapeHtml(ansNum)} ${escapeHtml(ansOpt)}</div>
                             </div>
                         </div>
@@ -18663,6 +19467,32 @@
             document.getElementById('nav-admin').addEventListener('click', () => switchTab('admin'));
             document.getElementById('nav-members').addEventListener('click', () => switchTab('members'));
 
+            // 상단 NURION 로고 클릭 시 메인 화면(퀴즈 풀기) 복귀 + 최상단 스크롤
+            const headerLogo = document.querySelector('#app-header .nurion-header-logo');
+            if (headerLogo) {
+                headerLogo.setAttribute('role', 'button');
+                headerLogo.setAttribute('tabindex', '0');
+                headerLogo.setAttribute('title', '메인 화면(퀴즈 풀기)으로 이동');
+                const goHomeQuiz = () => {
+                    switchTab('quiz');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+                headerLogo.addEventListener('click', goHomeQuiz);
+                headerLogo.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        goHomeQuiz();
+                    }
+                });
+            }
+
+            // URL 해시 직접 접근 방어 (비관리자의 #admin / #members 접근 차단)
+            window.addEventListener('hashchange', () => {
+                if (/^#\/?(admin|members)/i.test(window.location.hash || '') && !isAdminUser(currentUser)) {
+                    switchTab('quiz');
+                }
+            });
+
             document.getElementById('google-login-btn').addEventListener('click', handleGoogleLogin);
             document.getElementById('email-login-form').addEventListener('submit', handleEmailLogin);
             document.getElementById('email-signup-form').addEventListener('submit', handleEmailSignup);
@@ -18774,6 +19604,63 @@
                 const q = sessionQueue[currentIndex];
                 if (q) toggleBookmark(q.id);
             });
+            document.getElementById('quiz-uncertain-btn')?.addEventListener('click', toggleQuizUncertain);
+
+            // 지문 핵심 키워드 형광펜 이벤트 (PC 드래그 + 모바일 터치 선택 + 클릭 해제)
+            const qTextEl = document.getElementById('q-text');
+            if (qTextEl) {
+                qTextEl.addEventListener('mouseup', () => {
+                    setTimeout(checkStemSelectionAndShowToolbar, 15);
+                });
+                qTextEl.addEventListener('touchend', () => {
+                    setTimeout(checkStemSelectionAndShowToolbar, 80);
+                });
+                qTextEl.addEventListener('click', (e) => {
+                    const sel = window.getSelection();
+                    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+                    const mark = e.target.closest('mark.nurion-hl[data-hl-qid][data-hl-idx]');
+                    if (mark) {
+                        removeSingleStemHighlightByIndex(mark.dataset.hlQid, parseInt(mark.dataset.hlIdx, 10));
+                    }
+                });
+            }
+            document.addEventListener('selectionchange', () => {
+                if (currentTab !== 'quiz' || appGateState !== 'approved') return;
+                if (highlightSelectionTimer) clearTimeout(highlightSelectionTimer);
+                highlightSelectionTimer = setTimeout(checkStemSelectionAndShowToolbar, 110);
+            });
+            const hlApplyBtn = document.getElementById('hl-apply-btn');
+            const hlRemoveBtn = document.getElementById('hl-remove-btn');
+            if (hlApplyBtn) {
+                hlApplyBtn.addEventListener('mousedown', (e) => e.preventDefault());
+                hlApplyBtn.addEventListener('click', applyPendingStemHighlight);
+            }
+            if (hlRemoveBtn) {
+                hlRemoveBtn.addEventListener('mousedown', (e) => e.preventDefault());
+                hlRemoveBtn.addEventListener('click', removePendingStemHighlight);
+            }
+            document.getElementById('q-clear-hl-btn')?.addEventListener('click', clearCurrentStemHighlights);
+            document.addEventListener('mousedown', (e) => {
+                const bar = document.getElementById('stem-hl-toolbar');
+                const qt = document.getElementById('q-text');
+                if (bar && !bar.classList.contains('hidden') && !bar.contains(e.target) && (!qt || !qt.contains(e.target))) {
+                    hideHighlightToolbar();
+                }
+            });
+
+            // 정상 수치 & 법규·계산 공식 빠른 참조 서랍 이벤트
+            document.getElementById('ref-drawer-fab')?.addEventListener('click', () => openRefDrawer());
+            document.getElementById('ref-drawer-close-btn')?.addEventListener('click', closeRefDrawer);
+            document.getElementById('ref-drawer-backdrop')?.addEventListener('click', closeRefDrawer);
+            document.getElementById('ref-drawer-tabs')?.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-ref-tab]');
+                if (!btn) return;
+                activeRefDrawerTab = btn.dataset.refTab;
+                const searchEl = document.getElementById('ref-drawer-search');
+                if (searchEl && searchEl.value) searchEl.value = '';
+                renderRefDrawerContent();
+            });
+            document.getElementById('ref-drawer-search')?.addEventListener('input', renderRefDrawerContent);
             document.getElementById('prev-q-btn').addEventListener('click', () => moveQuestion(-1));
             document.getElementById('next-q-btn').addEventListener('click', () => moveQuestion(1));
             const mobilePrevBtn = document.getElementById('mobile-prev-q-btn');
@@ -18933,6 +19820,14 @@
 
             // 키보드 단축키 (승인 완료 + 퀴즈 탭 + 모달 닫힘 상태에서만 작동)
             document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !document.getElementById('ref-drawer-root').classList.contains('hidden')) {
+                    closeRefDrawer();
+                    return;
+                }
+                if (e.key === 'Escape' && !document.getElementById('session-history-modal').classList.contains('hidden')) {
+                    closeSessionHistoryModal();
+                    return;
+                }
                 if (e.key === 'Escape' && !document.getElementById('filter-manager-modal').classList.contains('hidden')) {
                     closeFilterManagerModal();
                     return;
@@ -18947,6 +19842,8 @@
                 if (!document.getElementById('edit-question-modal').classList.contains('hidden')) return;
                 if (!document.getElementById('filter-manager-modal').classList.contains('hidden')) return;
                 if (!document.getElementById('print-export-modal').classList.contains('hidden')) return;
+                if (!document.getElementById('session-history-modal').classList.contains('hidden')) return;
+                if (!document.getElementById('ref-drawer-root').classList.contains('hidden')) return;
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
                 if (['1', '2', '3', '4', '5'].includes(e.key)) {
@@ -18973,6 +19870,8 @@
         }
 
         function initApp() {
+            loadHighlightsFromStorage();
+            syncAdminNavVisibility();
             bindStaticEvents();
             setAppGate('loading', { message: '인증 및 접근 권한을 확인하고 있습니다...' });
             initFirebase();
