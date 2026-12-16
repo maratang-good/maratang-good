@@ -775,13 +775,15 @@
             #confirm-modal,
             #edit-question-modal,
             #filter-manager-modal,
-            #print-export-modal {
+            #print-export-modal,
+            #session-history-modal {
                 padding: max(10px, env(safe-area-inset-top)) 2.5vw max(10px, env(safe-area-inset-bottom)) 2.5vw;
             }
             #confirm-modal > div,
             #edit-question-modal-body,
             #filter-manager-modal-body,
-            #print-export-modal > div {
+            #print-export-modal > div,
+            #session-history-modal > div {
                 width: 95vw !important;
                 max-width: 95vw !important;
                 max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
@@ -1023,13 +1025,17 @@
                 </nav>
 
                 <!-- 개인 누적 학습 요약 (컴팩트 배지) -->
-                <div id="mini-progress-bar" class="flex items-center gap-2 text-[11px] sm:text-xs font-bold text-slate-500">
+                <div id="mini-progress-bar" class="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-bold text-slate-500">
                     <span class="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
                         누적 풀이 <span id="mini-solved-count" class="text-nurion-600">0</span>문항
                     </span>
                     <span class="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
                         북마크 <span id="mini-bookmark-count" class="text-amber-600">0</span>
                     </span>
+                    <button id="open-session-history-header-btn" type="button" class="inline-flex items-center gap-1.5 bg-nurion-50 hover:bg-nurion-100 border border-nurion-200 text-nurion-700 px-2.5 py-1 rounded-lg font-extrabold transition-colors cursor-pointer">
+                        <span>🕒 학습 기록 / 이어풀기</span>
+                        <span id="mini-session-count" class="px-1.5 py-0.2 rounded-full bg-nurion-600 text-white text-[10px] font-extrabold">0</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -1234,6 +1240,40 @@
         </div>
     </div>
 
+    <!-- 학습 기록 / 이어풀기 세션 목록 모달 -->
+    <div id="session-history-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 fade-in max-h-[90vh] flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-nurion-600 text-white flex items-center justify-center shadow-xs shrink-0 text-lg">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="font-extrabold text-base sm:text-lg text-slate-900 flex items-center gap-2">
+                            <span>🕒 학습 기록 / 이어풀기</span>
+                            <span id="session-history-total-badge" class="px-2 py-0.5 rounded-full bg-nurion-50 text-nurion-700 border border-nurion-200 text-xs font-extrabold">0건</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">풀이 중 자동 저장된 학습 세션 목록입니다. 중단한 지점부터 바로 이어서 풀 수 있습니다.</p>
+                    </div>
+                </div>
+                <button id="close-session-history-modal-btn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 shrink-0">
+                <span class="text-[11px] sm:text-xs font-semibold text-slate-500">
+                    <i class="fa-solid fa-cloud-arrow-up text-nurion-500 mr-1"></i>로컬 즉시 저장 · 계정 클라우드 자동 동기화
+                </span>
+                <button id="clear-all-sessions-btn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 border border-rose-200 text-xs font-bold transition-all flex items-center gap-1.5">
+                    <span>🗑️ 전체 기록 삭제</span>
+                </button>
+            </div>
+
+            <div id="session-history-list" class="flex-1 overflow-y-auto space-y-2.5 pr-0.5 min-h-[160px]"></div>
+        </div>
+    </div>
+
     <!-- 인쇄 전용 시험지 렌더링 영역 (화면에서는 숨김, @media print 시에만 단독 노출) -->
     <div id="print-sheet-root" aria-hidden="true"></div>
 
@@ -1244,6 +1284,30 @@
         <!-- ========================================================= -->
         <section id="tab-quiz" class="space-y-5 fade-in">
 
+            <!-- 이전 진행 중 세션 이어풀기 안내 배너 -->
+            <div id="quiz-resume-banner" class="hidden bg-gradient-to-r from-nurion-50 via-sky-50 to-indigo-50/70 border border-nurion-200 rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 fade-in">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-xl bg-nurion-600 text-white flex items-center justify-center shrink-0 text-sm shadow-xs mt-0.5 sm:mt-0">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div id="quiz-resume-banner-text" class="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug"></div>
+                        <div id="quiz-resume-banner-sub" class="text-[11px] font-semibold text-slate-600 truncate mt-0.5"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                    <button id="quiz-resume-banner-btn" type="button" class="px-3.5 py-2 rounded-xl bg-nurion-600 hover:bg-nurion-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5">
+                        <span>▶ 이어풀기</span>
+                    </button>
+                    <button id="quiz-resume-open-history-btn" type="button" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all">
+                        기록 목록
+                    </button>
+                    <button id="quiz-resume-dismiss-btn" type="button" title="배너 닫기" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
             <div id="quiz-filter-card" class="is-collapsed bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
                 <!-- 모바일 전용 필터 요약 & 접기/펼치기 토글 바 (PC에서는 숨김) -->
                 <div id="mobile-filter-bar">
@@ -1251,11 +1315,17 @@
                         <div class="text-[11px] font-bold text-slate-400">현재 출제 필터</div>
                         <div id="mobile-filter-summary" class="text-xs font-extrabold text-slate-800 truncate">전체 · 전체 과목</div>
                     </div>
-                    <button id="mobile-filter-toggle-btn" type="button" aria-expanded="false" aria-controls="quiz-filter-collapsible" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 text-xs font-extrabold border border-slate-200 transition-colors">
-                        <i class="fa-solid fa-sliders text-nurion-600"></i>
-                        <span id="mobile-filter-toggle-label">필터 펼치기</span>
-                        <i id="mobile-filter-toggle-chevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="mobile-open-session-history-btn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-nurion-50 active:bg-nurion-100 text-nurion-700 text-xs font-extrabold border border-nurion-200 transition-colors">
+                            <span>🕒 기록</span>
+                            <span id="mobile-session-count" class="px-1 py-0.2 rounded-full bg-nurion-600 text-white text-[10px] font-extrabold">0</span>
+                        </button>
+                        <button id="mobile-filter-toggle-btn" type="button" aria-expanded="false" aria-controls="quiz-filter-collapsible" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 text-xs font-extrabold border border-slate-200 transition-colors">
+                            <i class="fa-solid fa-sliders text-nurion-600"></i>
+                            <span id="mobile-filter-toggle-label">필터 펼치기</span>
+                            <i id="mobile-filter-toggle-chevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div id="quiz-filter-collapsible" class="space-y-4">
@@ -1331,6 +1401,10 @@
                         <button id="start-bookmark-quiz-btn" type="button" class="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-800 hover:bg-amber-100 transition-colors">
                             <i class="fa-solid fa-bookmark text-amber-500"></i>
                             <span>북마크만 풀기 (<span id="quiz-bookmark-count">0</span>)</span>
+                        </button>
+
+                        <button id="open-session-history-btn" type="button" class="inline-flex items-center gap-1.5 bg-nurion-50 border border-nurion-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-nurion-700 hover:bg-nurion-100 transition-colors">
+                            <span>🕒 학습 기록 / 이어풀기 (<span id="quiz-session-count">0</span>)</span>
                         </button>
                     </div>
 
@@ -11756,6 +11830,7 @@
         const GUEST_SOLVED_KEY = 'nurion_guest_solved_v1';
         const GUEST_BOOKMARKS_KEY = 'nurion_guest_bookmarks_v1';
         const GUEST_PROGRESS_KEY = 'nurion_guest_progress_v1';
+        const GUEST_SESSIONS_KEY = 'nurion_guest_quiz_sessions_v1';
         const ADDED_QUESTIONS_CACHE_KEY = 'nurion_cached_added_questions_v1';
         const BUILTIN_OVERRIDES_CACHE_KEY = 'nurion_cached_builtin_overrides_v1';
         const FILTERS_CACHE_KEY = 'nurion_cached_settings_filters_v1';
@@ -11797,6 +11872,15 @@
         let sessionQueue = [];
         let currentIndex = 0;
         let sessionAnswers = {};
+        let quizSessions = {};
+        let currentSessionId = null;
+        let currentSessionTitle = '';
+        let currentSessionCreatedAt = 0;
+        let currentSessionShuffleChoices = false;
+        let currentSessionPersisted = false;
+        let resumeBannerDismissed = false;
+        const sessionSyncTimers = new Map();
+        const recentlyDeletedSessionIds = new Set();
         let currentTab = 'quiz';
 
         // Firebase 런타임 핸들 (IIFE 내부 비공개)
@@ -11905,6 +11989,7 @@
                 solved: `nurion_user_cache_${uid}_solved_v1`,
                 bookmarks: `nurion_user_cache_${uid}_bookmarks_v1`,
                 progress: `nurion_user_cache_${uid}_progress_v1`,
+                sessions: `nurion_user_cache_${uid}_quiz_sessions_v1`,
                 mergedSig: `nurion_guest_merged_state_${uid}`
             };
         }
@@ -12162,6 +12247,7 @@
                 wrongNotes = safeJsonParse(localStorage.getItem(keys.wrong), {});
                 solvedHistory = safeJsonParse(localStorage.getItem(keys.solved), {});
                 bookmarks = safeJsonParse(localStorage.getItem(keys.bookmarks), {});
+                quizSessions = safeJsonParse(localStorage.getItem(keys.sessions), {});
                 userProgress = {
                     ...userProgress,
                     ...safeJsonParse(localStorage.getItem(keys.progress), {})
@@ -12170,6 +12256,7 @@
                 wrongNotes = safeJsonParse(localStorage.getItem(WRONG_KEY), {});
                 solvedHistory = safeJsonParse(localStorage.getItem(GUEST_SOLVED_KEY), {});
                 bookmarks = safeJsonParse(localStorage.getItem(GUEST_BOOKMARKS_KEY), {});
+                quizSessions = safeJsonParse(localStorage.getItem(GUEST_SESSIONS_KEY), {});
                 userProgress = {
                     selectedSourceFilter: 'ALL',
                     selectedSubject: 'ALL',
@@ -12184,6 +12271,19 @@
                     ...safeJsonParse(localStorage.getItem(GUEST_PROGRESS_KEY), {})
                 };
             }
+            if (!quizSessions || typeof quizSessions !== 'object' || Array.isArray(quizSessions)) {
+                quizSessions = {};
+            }
+        }
+
+        function persistQuizSessionsLocally() {
+            try {
+                const uid = currentUser ? currentUser.uid : null;
+                const key = uid ? getUserCacheKeys(uid).sessions : GUEST_SESSIONS_KEY;
+                localStorage.setItem(key, JSON.stringify(quizSessions));
+            } catch (e) {
+                console.warn('persistQuizSessionsLocally error:', e);
+            }
         }
 
         function persistCurrentStateLocally() {
@@ -12194,11 +12294,13 @@
                 localStorage.setItem(keys.solved, JSON.stringify(solvedHistory));
                 localStorage.setItem(keys.bookmarks, JSON.stringify(bookmarks));
                 localStorage.setItem(keys.progress, JSON.stringify(userProgress));
+                localStorage.setItem(keys.sessions, JSON.stringify(quizSessions));
             } else {
                 localStorage.setItem(WRONG_KEY, JSON.stringify(wrongNotes));
                 localStorage.setItem(GUEST_SOLVED_KEY, JSON.stringify(solvedHistory));
                 localStorage.setItem(GUEST_BOOKMARKS_KEY, JSON.stringify(bookmarks));
                 localStorage.setItem(GUEST_PROGRESS_KEY, JSON.stringify(userProgress));
+                localStorage.setItem(GUEST_SESSIONS_KEY, JSON.stringify(quizSessions));
             }
         }
 
@@ -12774,7 +12876,9 @@
             return copy;
         }
 
-        function startNewQuizSession(customPool = null) {
+        function startNewQuizSession(customPool = null, customTitle = null) {
+            flushAllPendingSessionCloudSyncs();
+
             let pool = customPool;
             if (!pool) {
                 pool = questions.filter(q => {
@@ -12800,10 +12904,16 @@
             sessionQueue = shuffled;
             currentIndex = 0;
             sessionAnswers = {};
+            currentSessionId = generateQuizSessionId();
+            currentSessionTitle = buildCurrentQuizScopeTitle(customTitle);
+            currentSessionCreatedAt = Date.now();
+            currentSessionShuffleChoices = Boolean(document.getElementById('shuffle-choices-toggle')?.checked);
+            currentSessionPersisted = false;
 
             document.getElementById('quiz-summary-card').classList.add('hidden');
             document.getElementById('quiz-play-card').classList.remove('hidden');
             renderCurrentQuestion();
+            updateSessionHistoryIndicators();
         }
 
         function startBookmarkQuiz() {
@@ -12813,7 +12923,7 @@
                 return;
             }
             switchTab('quiz');
-            startNewQuizSession(pool);
+            startNewQuizSession(pool, '북마크 집중 풀이');
         }
 
         function updateQuizBookmarkButton(qId) {
@@ -12845,7 +12955,9 @@
             if (!q) return;
 
             if (!sessionAnswers[currentIndex]) {
-                const shuffleChoices = document.getElementById('shuffle-choices-toggle').checked;
+                const shuffleChoices = currentSessionPersisted
+                    ? currentSessionShuffleChoices
+                    : Boolean(document.getElementById('shuffle-choices-toggle')?.checked);
                 let indexedOpts = q.opts.map((text, idx) => ({ text, isRight: idx === q.ans }));
                 if (shuffleChoices) {
                     indexedOpts = shuffleArray(indexedOpts);
@@ -13039,6 +13151,7 @@
             updateHeaderBadges();
             syncSolvedHistoryToCloud(key, solvedHistory[key]);
             syncProgressToCloud();
+            saveCurrentQuizSessionNow();
 
             renderCurrentQuestion();
         }
@@ -13047,10 +13160,14 @@
             const nextIdx = currentIndex + delta;
             if (nextIdx < 0) return;
             if (nextIdx >= sessionQueue.length) {
+                if (currentSessionPersisted) saveCurrentQuizSessionNow();
                 showSessionSummary();
                 return;
             }
             currentIndex = nextIdx;
+            if (currentSessionPersisted || currentIndex > 0) {
+                saveCurrentQuizSessionNow();
+            }
             renderCurrentQuestion();
         }
 
@@ -13107,7 +13224,459 @@
         function retrySessionWrong() {
             const wrongPool = sessionQueue.filter((_, idx) => !sessionAnswers[idx] || !sessionAnswers[idx].isCorrect);
             if (wrongPool.length === 0) return;
-            startNewQuizSession(wrongPool);
+            const retryTitle = currentSessionTitle ? `틀린 문제 다시 풀기 (${currentSessionTitle})` : '틀린 문제 다시 풀기';
+            startNewQuizSession(wrongPool, retryTitle);
+        }
+
+        // =========================================================================
+        // 10-B. 문제 풀이 실시간 자동 저장 & 학습 기록(세션) 목록 · 이어풀기 · 삭제
+        // =========================================================================
+        function generateQuizSessionId() {
+            return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        function formatSessionDateTimeKr(tsMs) {
+            const d = new Date(Number(tsMs) || Date.now());
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const hh = String(d.getHours()).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+            return `${yyyy}년 ${mm}월 ${dd}일 ${hh}:${min}`;
+        }
+
+        function buildCurrentQuizScopeTitle(customTitle = null) {
+            if (customTitle && String(customTitle).trim()) {
+                return String(customTitle).trim();
+            }
+            const parts = [];
+            if (selectedSourceFilter && selectedSourceFilter !== 'ALL') {
+                parts.push(
+                    selectedSourceFilter.startsWith('YEAR_')
+                        ? `${selectedSourceFilter.replace('YEAR_', '')}년도`
+                        : selectedSourceFilter
+                );
+            }
+            if (selectedSubject && selectedSubject !== 'ALL') {
+                if (selectedField && selectedField !== 'ALL') {
+                    if (selectedDomain && selectedDomain !== 'ALL') {
+                        parts.push(`${selectedSubject} > ${selectedField} > ${selectedDomain}`);
+                    } else {
+                        parts.push(`${selectedSubject} > ${selectedField}`);
+                    }
+                } else {
+                    parts.push(selectedSubject);
+                }
+            }
+            if (parts.length === 0) {
+                const limitVal = document.getElementById('quiz-limit-select')?.value || 'ALL';
+                return limitVal === 'ALL' ? '선택 범위 전체' : `선택 범위 전체 (${limitVal}문항)`;
+            }
+            return parts.join(' · ');
+        }
+
+        function buildCurrentSessionSnapshot() {
+            if (!currentSessionId || !Array.isArray(sessionQueue) || sessionQueue.length === 0) {
+                return null;
+            }
+            const now = Date.now();
+            const questionIds = sessionQueue.map(q => qKey(q.id));
+            const userAnswers = {};
+            let answeredCount = 0;
+            let correctCount = 0;
+
+            sessionQueue.forEach((q, idx) => {
+                const st = sessionAnswers[idx];
+                if (st && st.chosenIdx !== null && st.chosenIdx !== undefined) {
+                    const key = qKey(q.id);
+                    const isCorrect = Boolean(st.isCorrect);
+                    answeredCount += 1;
+                    if (isCorrect) correctCount += 1;
+                    userAnswers[key] = {
+                        chosenIdx: Number(st.chosenIdx),
+                        isCorrect,
+                        chosenText: st.shuffledOptions?.[st.chosenIdx] || '',
+                        shuffledOptions: Array.isArray(st.shuffledOptions) ? st.shuffledOptions : (q.opts || []),
+                        correctIdx: Number.isInteger(st.correctIdx) ? st.correctIdx : q.ans
+                    };
+                }
+            });
+
+            return {
+                sessionId: currentSessionId,
+                title: currentSessionTitle || '선택 범위 전체',
+                questionIds,
+                currentIndex: Math.max(0, Math.min(currentIndex, questionIds.length - 1)),
+                userAnswers,
+                totalCount: questionIds.length,
+                answeredCount,
+                correctCount,
+                shuffleChoices: Boolean(currentSessionShuffleChoices),
+                createdAt: currentSessionCreatedAt || now,
+                updatedAt: now
+            };
+        }
+
+        async function syncQuizSessionToCloudNow(sessionId) {
+            if (!currentUser || appGateState !== 'approved' || !fbDb || !fbMod) return;
+            const sess = quizSessions[sessionId];
+            if (!sess) return;
+            try {
+                await fbMod.setDoc(
+                    fbMod.doc(fbDb, 'users', currentUser.uid, 'quiz_sessions', sessionId),
+                    sess,
+                    { merge: true }
+                );
+            } catch (err) {
+                console.warn('syncQuizSessionToCloud error:', err);
+            }
+        }
+
+        function scheduleSessionCloudSync(sessionId) {
+            if (!sessionId) return;
+            if (sessionSyncTimers.has(sessionId)) {
+                clearTimeout(sessionSyncTimers.get(sessionId));
+            }
+            const timer = setTimeout(() => {
+                sessionSyncTimers.delete(sessionId);
+                syncQuizSessionToCloudNow(sessionId);
+            }, 1000);
+            sessionSyncTimers.set(sessionId, timer);
+        }
+
+        function flushAllPendingSessionCloudSyncs() {
+            if (sessionSyncTimers.size === 0) return;
+            const ids = [...sessionSyncTimers.keys()];
+            ids.forEach(sid => {
+                clearTimeout(sessionSyncTimers.get(sid));
+                sessionSyncTimers.delete(sid);
+                syncQuizSessionToCloudNow(sid);
+            });
+        }
+
+        async function syncDeleteQuizSessionToCloud(sessionId) {
+            if (!currentUser || appGateState !== 'approved' || !fbDb || !fbMod) return;
+            try {
+                await fbMod.deleteDoc(fbMod.doc(fbDb, 'users', currentUser.uid, 'quiz_sessions', sessionId));
+            } catch (err) {
+                console.warn('deleteQuizSession error:', err);
+            }
+        }
+
+        async function syncClearAllQuizSessionsToCloud(sessionIds) {
+            if (!currentUser || appGateState !== 'approved' || !fbDb || !fbMod || !sessionIds.length) return;
+            try {
+                for (let i = 0; i < sessionIds.length; i += 400) {
+                    const batch = fbMod.writeBatch(fbDb);
+                    sessionIds.slice(i, i + 400).forEach(sid => {
+                        batch.delete(fbMod.doc(fbDb, 'users', currentUser.uid, 'quiz_sessions', sid));
+                    });
+                    await batch.commit();
+                }
+            } catch (err) {
+                console.warn('clearAllQuizSessions error:', err);
+            }
+        }
+
+        function saveCurrentQuizSessionNow() {
+            const snapshot = buildCurrentSessionSnapshot();
+            if (!snapshot) return;
+            currentSessionPersisted = true;
+            recentlyDeletedSessionIds.delete(snapshot.sessionId);
+            quizSessions[snapshot.sessionId] = snapshot;
+            persistQuizSessionsLocally();
+            scheduleSessionCloudSync(snapshot.sessionId);
+            updateSessionHistoryIndicators();
+
+            const modal = document.getElementById('session-history-modal');
+            if (modal && !modal.classList.contains('hidden')) {
+                renderSessionHistoryModal();
+            }
+        }
+
+        function getSortedQuizSessions() {
+            return Object.values(quizSessions || {})
+                .filter(s => s && s.sessionId && Array.isArray(s.questionIds) && s.questionIds.length > 0)
+                .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+        }
+
+        function isSessionCompleted(sess) {
+            if (!sess) return false;
+            const total = Number(sess.totalCount) || (sess.questionIds ? sess.questionIds.length : 0);
+            const answered = Number(sess.answeredCount) || 0;
+            return total > 0 && answered >= total;
+        }
+
+        function getLatestInProgressSession() {
+            return getSortedQuizSessions().find(s => !isSessionCompleted(s)) || null;
+        }
+
+        function updateSessionHistoryIndicators() {
+            const count = getSortedQuizSessions().length;
+            const miniBadge = document.getElementById('mini-session-count');
+            const quizBadge = document.getElementById('quiz-session-count');
+            const mobileBadge = document.getElementById('mobile-session-count');
+            if (miniBadge) miniBadge.textContent = count;
+            if (quizBadge) quizBadge.textContent = count;
+            if (mobileBadge) mobileBadge.textContent = count;
+            renderQuizResumeBanner();
+        }
+
+        function renderQuizResumeBanner() {
+            const banner = document.getElementById('quiz-resume-banner');
+            const textEl = document.getElementById('quiz-resume-banner-text');
+            const subEl = document.getElementById('quiz-resume-banner-sub');
+            const resumeBtn = document.getElementById('quiz-resume-banner-btn');
+            if (!banner || !textEl || !subEl || !resumeBtn) return;
+
+            if (resumeBannerDismissed) {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            const latest = getLatestInProgressSession();
+            if (!latest || (currentSessionPersisted && latest.sessionId === currentSessionId)) {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            const total = Number(latest.totalCount) || latest.questionIds.length;
+            const answered = Number(latest.answeredCount) || 0;
+            const dateStr = formatSessionDateTimeKr(latest.updatedAt);
+
+            textEl.textContent = `이전에 풀던 기록이 있습니다 (${dateStr} · ${answered}/${total}문항)`;
+            subEl.textContent = `${latest.title || '선택 범위 전체'} · 정답 ${Number(latest.correctCount) || 0}개`;
+            resumeBtn.dataset.sessionId = latest.sessionId;
+            banner.classList.remove('hidden');
+        }
+
+        function openSessionHistoryModal() {
+            const modal = document.getElementById('session-history-modal');
+            if (!modal) return;
+            renderSessionHistoryModal();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSessionHistoryModal() {
+            const modal = document.getElementById('session-history-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderSessionHistoryModal() {
+            const listEl = document.getElementById('session-history-list');
+            const totalBadge = document.getElementById('session-history-total-badge');
+            const clearAllBtn = document.getElementById('clear-all-sessions-btn');
+            if (!listEl) return;
+
+            const list = getSortedQuizSessions();
+            if (totalBadge) totalBadge.textContent = `${list.length}건`;
+            if (clearAllBtn) clearAllBtn.disabled = list.length === 0;
+
+            if (list.length === 0) {
+                listEl.innerHTML = `
+                    <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center space-y-2">
+                        <div class="w-12 h-12 rounded-2xl bg-white border border-slate-200 text-slate-400 flex items-center justify-center mx-auto text-xl">
+                            <i class="fa-regular fa-clock"></i>
+                        </div>
+                        <p class="text-sm font-extrabold text-slate-700">저장된 학습 기록이 아직 없습니다.</p>
+                        <p class="text-xs text-slate-500">퀴즈를 풀기 시작하면 진행 상황이 실시간으로 자동 저장되어 언제든 이어서 풀 수 있습니다.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = list.map(sess => {
+                const total = Number(sess.totalCount) || sess.questionIds.length;
+                const answered = Number(sess.answeredCount) || 0;
+                const correct = Number(sess.correctCount) || 0;
+                const completed = isSessionCompleted(sess);
+                const pct = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0;
+                const dateStr = formatSessionDateTimeKr(sess.updatedAt || sess.createdAt);
+                const isActiveNow = currentSessionPersisted && sess.sessionId === currentSessionId;
+
+                const statusBadge = completed
+                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">완료</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-extrabold">진행 중</span>`;
+
+                const activeBadge = isActiveNow
+                    ? `<span class="px-2 py-0.5 rounded-full bg-nurion-100 text-nurion-700 border border-nurion-200 text-[10px] font-extrabold">현재 열림</span>`
+                    : '';
+
+                const resumeBtnLabel = completed ? '🔄 다시 보기' : '▶ 이어풀기';
+                const resumeBtnStyle = completed
+                    ? 'bg-slate-800 hover:bg-slate-900 text-white'
+                    : 'bg-nurion-600 hover:bg-nurion-700 text-white';
+
+                return `
+                    <div class="rounded-2xl border ${isActiveNow ? 'border-nurion-300 bg-nurion-50/30' : 'border-slate-200 bg-white'} p-3.5 sm:p-4 shadow-2xs transition-all space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(dateStr)}</span>
+                                ${statusBadge}
+                                ${activeBadge}
+                            </div>
+                            <span class="text-[11px] font-bold text-slate-500">${pct}%</span>
+                        </div>
+
+                        <div class="space-y-1">
+                            <div class="text-xs sm:text-sm font-bold text-slate-800 break-keep">${escapeHtml(sess.title || '선택 범위 전체')}</div>
+                            <div class="text-xs font-semibold text-slate-600">
+                                <span class="text-nurion-700 font-extrabold">${answered} / ${total}문항 완료</span>
+                                <span class="mx-1 text-slate-300">·</span>
+                                <span class="text-emerald-700 font-bold">정답 ${correct}개</span>
+                            </div>
+                        </div>
+
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                            <div class="${completed ? 'bg-emerald-500' : 'bg-nurion-600'} h-full transition-all" style="width: ${pct}%"></div>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-0.5">
+                            <button type="button" data-session-action="delete" data-session-id="${escapeHtml(sess.sessionId)}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors">
+                                🗑️ 삭제
+                            </button>
+                            <button type="button" data-session-action="resume" data-session-id="${escapeHtml(sess.sessionId)}" class="px-3.5 py-1.5 rounded-xl ${resumeBtnStyle} text-xs font-extrabold shadow-xs transition-all">
+                                ${resumeBtnLabel}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function resumeQuizSession(sessionId) {
+            const sess = quizSessions[sessionId];
+            if (!sess || !Array.isArray(sess.questionIds) || sess.questionIds.length === 0) {
+                showToast('복원할 학습 기록을 찾을 수 없습니다.', 'error');
+                return;
+            }
+
+            flushAllPendingSessionCloudSyncs();
+
+            const restoredQueue = sess.questionIds
+                .map(id => questionLookup.get(qKey(id)))
+                .filter(Boolean);
+
+            if (restoredQueue.length === 0) {
+                showToast('해당 기록의 문항 데이터를 찾을 수 없습니다.', 'error');
+                return;
+            }
+
+            const restoredAnswers = {};
+            const savedMap = sess.userAnswers && typeof sess.userAnswers === 'object' ? sess.userAnswers : {};
+
+            restoredQueue.forEach((q, idx) => {
+                const saved = savedMap[qKey(q.id)];
+                if (saved && saved.chosenIdx !== null && saved.chosenIdx !== undefined) {
+                    const opts = Array.isArray(saved.shuffledOptions) && saved.shuffledOptions.length >= 2
+                        ? saved.shuffledOptions
+                        : (q.opts || []);
+                    const corrIdx = Number.isInteger(saved.correctIdx)
+                        ? saved.correctIdx
+                        : (Array.isArray(opts) ? opts.indexOf(q.opts?.[q.ans]) : q.ans);
+                    restoredAnswers[idx] = {
+                        chosenIdx: Number(saved.chosenIdx),
+                        isCorrect: Boolean(saved.isCorrect),
+                        shuffledOptions: opts,
+                        correctIdx: corrIdx >= 0 ? corrIdx : q.ans
+                    };
+                }
+            });
+
+            const completed = isSessionCompleted(sess);
+            const targetIdx = completed
+                ? 0
+                : Math.max(0, Math.min(Number(sess.currentIndex) || 0, restoredQueue.length - 1));
+
+            sessionQueue = restoredQueue;
+            sessionAnswers = restoredAnswers;
+            currentIndex = targetIdx;
+            currentSessionId = sess.sessionId;
+            currentSessionTitle = sess.title || '저장된 학습 기록';
+            currentSessionCreatedAt = Number(sess.createdAt) || Date.now();
+            currentSessionShuffleChoices = Boolean(sess.shuffleChoices);
+            currentSessionPersisted = true;
+
+            const shuffleToggle = document.getElementById('shuffle-choices-toggle');
+            if (shuffleToggle) shuffleToggle.checked = currentSessionShuffleChoices;
+
+            closeSessionHistoryModal();
+            switchTab('quiz');
+            document.getElementById('quiz-summary-card').classList.add('hidden');
+            document.getElementById('quiz-play-card').classList.remove('hidden');
+            renderCurrentQuestion();
+            updateSessionHistoryIndicators();
+            if (window.innerWidth <= 767) setMobileFilterCollapsed(true);
+
+            if (completed) {
+                showToast(`'${currentSessionTitle}' 완료 기록 다시 보기를 열었습니다.`, 'success');
+            } else {
+                showToast(`'${currentSessionTitle}' (${currentIndex + 1}/${restoredQueue.length}번) 이어풀기를 시작합니다.`, 'success');
+            }
+        }
+
+        function deleteQuizSession(sessionId) {
+            const sess = quizSessions[sessionId];
+            if (!sess) return;
+            const dateStr = formatSessionDateTimeKr(sess.updatedAt || sess.createdAt);
+            showConfirm(
+                '학습 기록 삭제',
+                `[${dateStr}]\n${sess.title || '선택 범위 전체'} 기록을 삭제하시겠습니까?\n로컬 및 클라우드에서 영구 삭제됩니다.`,
+                () => {
+                    if (sessionSyncTimers.has(sessionId)) {
+                        clearTimeout(sessionSyncTimers.get(sessionId));
+                        sessionSyncTimers.delete(sessionId);
+                    }
+                    recentlyDeletedSessionIds.add(sessionId);
+                    setTimeout(() => recentlyDeletedSessionIds.delete(sessionId), 10000);
+
+                    delete quizSessions[sessionId];
+                    if (currentSessionId === sessionId) {
+                        currentSessionPersisted = false;
+                        currentSessionId = generateQuizSessionId();
+                        currentSessionCreatedAt = Date.now();
+                    }
+                    persistQuizSessionsLocally();
+                    syncDeleteQuizSessionToCloud(sessionId);
+                    updateSessionHistoryIndicators();
+                    renderSessionHistoryModal();
+                    showToast('선택한 학습 기록이 삭제되었습니다.');
+                }
+            );
+        }
+
+        function clearAllQuizSessions() {
+            const ids = Object.keys(quizSessions || {});
+            if (ids.length === 0) return;
+            showConfirm(
+                '전체 학습 기록 삭제',
+                `저장된 학습 기록 ${ids.length}건을 모두 삭제하시겠습니까?\n(오답노트·북마크·누적 풀이 기록은 유지됩니다.)`,
+                () => {
+                    ids.forEach(sid => {
+                        if (sessionSyncTimers.has(sid)) {
+                            clearTimeout(sessionSyncTimers.get(sid));
+                            sessionSyncTimers.delete(sid);
+                        }
+                        recentlyDeletedSessionIds.add(sid);
+                    });
+                    setTimeout(() => {
+                        ids.forEach(sid => recentlyDeletedSessionIds.delete(sid));
+                    }, 10000);
+
+                    quizSessions = {};
+                    currentSessionPersisted = false;
+                    currentSessionId = generateQuizSessionId();
+                    currentSessionCreatedAt = Date.now();
+                    persistQuizSessionsLocally();
+                    syncClearAllQuizSessionsToCloud(ids);
+                    updateSessionHistoryIndicators();
+                    renderSessionHistoryModal();
+                    showToast('모든 학습 기록이 삭제되었습니다.');
+                }
+            );
         }
 
         function toggleBookmark(id) {
@@ -13256,8 +13825,12 @@
                 showToast('재시험 볼 활성 오답 문제가 없습니다.', 'error');
                 return;
             }
+            const wrongTitleParts = ['오답노트 재시험'];
+            if (sub !== 'ALL') {
+                wrongTitleParts.push(field !== 'ALL' ? `${sub} > ${field}` : sub);
+            }
             switchTab('quiz');
-            startNewQuizSession(pool);
+            startNewQuizSession(pool, wrongTitleParts.join(' · '));
         }
 
         // =========================================================================
@@ -13849,9 +14422,16 @@
             return pdfKoreanFontLoadingPromise;
         }
 
+        function formatPdfChoiceNumber(idx) {
+            const n = Number(idx);
+            return Number.isFinite(n) && n >= 0 ? `${n + 1})` : '';
+        }
+
         function sanitizePdfText(raw) {
             if (raw === null || raw === undefined) return '';
+            const circleMap = { '①': '1)', '②': '2)', '③': '3)', '④': '4)', '⑤': '5)' };
             return String(raw)
+                .replace(/[①②③④⑤]/g, ch => circleMap[ch] || ch)
                 .replace(/\r\n?/g, '\n')
                 .replace(/\t/g, '  ')
                 .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
@@ -14128,9 +14708,9 @@
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                 doc.setFontSize(OPT_FS);
                 const parsedOpts = (q.opts || []).map((opt, oIdx) => {
-                    const circle = CIRCLE_NUMS[oIdx] || `${oIdx + 1})`;
-                    const lines = splitPdfMultilineText(doc, opt, COL_W - OPT_INDENT);
-                    return { circle, lines, h: lines.length * OPT_LH + 0.8 };
+                    const labeledOpt = `${oIdx + 1}) ${opt}`;
+                    const lines = splitPdfMultilineText(doc, labeledOpt, COL_W - 1.5);
+                    return { lines, h: lines.length * OPT_LH + 0.8 };
                 });
                 const optsH = parsedOpts.reduce((sum, o) => sum + o.h, 0);
                 const itemBottomPad = 4.0;
@@ -14173,11 +14753,8 @@
                 for (const opt of parsedOpts) {
                     ensureRoom(opt.h);
                     x = COL_X[colIdx];
-                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
-                    doc.text(opt.circle, x + 0.8, curY, { baseline: 'top' });
-                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                     opt.lines.forEach((line, li) => {
-                        doc.text(line, x + OPT_INDENT, curY + li * OPT_LH, { baseline: 'top' });
+                        doc.text(line, x + 1.2, curY + li * OPT_LH, { baseline: 'top' });
                     });
                     curY += opt.h;
                 }
@@ -14236,7 +14813,7 @@
                     const q = items[idx];
                     const cx = MARGIN_L + c * cellW;
                     const numShort = autoRenumber ? `${idx + 1}번` : getPrintQuestionNumber(q, idx, false);
-                    const ansCircle = CIRCLE_NUMS[q.ans] || `${Number(q.ans) + 1}`;
+                    const ansLabel = formatPdfChoiceNumber(q.ans) || `${Number(q.ans) + 1})`;
 
                     doc.setDrawColor(17, 24, 39);
                     doc.setLineWidth(0.24);
@@ -14250,7 +14827,7 @@
                     doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
                     doc.setFontSize(8.8);
                     doc.setTextColor(0, 0, 0);
-                    doc.text(sanitizePdfText(ansCircle), cx + cellW - 2.2, y + 1.5, { align: 'right', baseline: 'top' });
+                    doc.text(sanitizePdfText(ansLabel), cx + cellW - 2.2, y + 1.5, { align: 'right', baseline: 'top' });
                 }
                 y += cellH;
             }
@@ -14265,7 +14842,7 @@
 
             items.forEach((q, idx) => {
                 const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
-                const ansCircle = CIRCLE_NUMS[q.ans] || '';
+                const ansNum = formatPdfChoiceNumber(q.ans);
                 const ansText = q.opts?.[q.ans] || '';
                 const tagSuffix = showTags
                     ? `  [${q.subject || '미분류'} | ${q.field || '일반'} | ${q.domain || '기본'}]`
@@ -14273,7 +14850,7 @@
 
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
                 doc.setFontSize(EXP_HEAD_FS);
-                const headLines = splitPdfMultilineText(doc, `${numLabel} 정답: ${ansCircle} ${ansText}${tagSuffix}`, CONTENT_W);
+                const headLines = splitPdfMultilineText(doc, `${numLabel} 정답: ${ansNum} ${ansText}${tagSuffix}`, CONTENT_W);
 
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                 doc.setFontSize(EXP_BODY_FS);
@@ -14345,7 +14922,7 @@
             items.forEach((q, idx) => {
                 const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
                 const wrongInfo = getChosenWrongInfo(q);
-                const ansCircle = CIRCLE_NUMS[q.ans] || '';
+                const ansNum = formatPdfChoiceNumber(q.ans);
                 const ansText = q.opts?.[q.ans] || '';
 
                 const tagH = measurePdfTagPillsHeight(doc, INNER_W, {
@@ -14365,9 +14942,9 @@
                     const suffix = isRight ? ' [정답]' : (isMyWrong ? ' [내 오답]' : '');
                     doc.setFont(PDF_KOREAN_FONT_FAMILY, isRight ? 'bold' : 'normal');
                     doc.setFontSize(OPT_FS);
-                    const lines = splitPdfMultilineText(doc, `${opt}${suffix}`, INNER_W - OPT_INDENT);
+                    const labeledOpt = `${oIdx + 1}) ${opt}${suffix}`;
+                    const lines = splitPdfMultilineText(doc, labeledOpt, INNER_W - 1.5);
                     return {
-                        circle: CIRCLE_NUMS[oIdx] || `${oIdx + 1})`,
                         lines,
                         isRight,
                         isMyWrong,
@@ -14384,7 +14961,7 @@
 
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
                 doc.setFontSize(BOX_FS);
-                const rightLineText = `[정답] ${ansCircle} ${ansText}`;
+                const rightLineText = `[정답] ${ansNum} ${ansText}`;
                 const rightLines = splitPdfMultilineText(doc, rightLineText, BOX_INNER_W);
 
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
@@ -14443,9 +15020,8 @@
                         } else {
                             doc.setTextColor(17, 24, 39);
                         }
-                        doc.text(opt.circle, ix + 1.0, cy, { baseline: 'top' });
                         opt.lines.forEach((line, li) => {
-                            doc.text(line, ix + OPT_INDENT, cy + li * OPT_LH, { baseline: 'top' });
+                            doc.text(line, ix + 1.2, cy + li * OPT_LH, { baseline: 'top' });
                         });
                         cy += opt.h;
                     }
@@ -14525,9 +15101,8 @@
                         doc.setFont(PDF_KOREAN_FONT_FAMILY, opt.isRight ? 'bold' : 'normal');
                         doc.setFontSize(OPT_FS);
                         doc.setTextColor(opt.isRight ? 0 : 17, opt.isRight ? 0 : 24, opt.isRight ? 0 : 39);
-                        doc.text(opt.circle, ix + 1.0, y, { baseline: 'top' });
                         opt.lines.forEach((line, li) => {
-                            doc.text(line, ix + OPT_INDENT, y + li * OPT_LH, { baseline: 'top' });
+                            doc.text(line, ix + 1.2, y + li * OPT_LH, { baseline: 'top' });
                         });
                         y += opt.h;
                     }
@@ -14599,9 +15174,9 @@
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                 doc.setFontSize(OPT_FS);
                 const parsedOpts = (q.opts || []).map((opt, oIdx) => {
-                    const lines = splitPdfMultilineText(doc, opt, INNER_W - OPT_INDENT);
+                    const labeledOpt = `${oIdx + 1}) ${opt}`;
+                    const lines = splitPdfMultilineText(doc, labeledOpt, INNER_W - 1.5);
                     return {
-                        circle: CIRCLE_NUMS[oIdx] || `${oIdx + 1})`,
                         lines,
                         h: lines.length * OPT_LH + 0.9
                     };
@@ -14640,11 +15215,8 @@
                 doc.setFontSize(OPT_FS);
                 doc.setTextColor(17, 24, 39);
                 for (const opt of parsedOpts) {
-                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
-                    doc.text(opt.circle, ix + 1.0, cy, { baseline: 'top' });
-                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                     opt.lines.forEach((line, li) => {
-                        doc.text(line, ix + OPT_INDENT, cy + li * OPT_LH, { baseline: 'top' });
+                        doc.text(line, ix + 1.2, cy + li * OPT_LH, { baseline: 'top' });
                     });
                     cy += opt.h;
                 }
@@ -17401,6 +17973,38 @@
                     updateSyncStatusBadge();
                 }, (err) => console.warn('progress snapshot error:', err))
             );
+
+            userUnsubscribes.push(
+                fbMod.onSnapshot(fbMod.collection(fbDb, 'users', uid, 'quiz_sessions'), { includeMetadataChanges: true }, (snap) => {
+                    const next = {};
+                    snap.forEach(d => {
+                        const sid = d.id;
+                        if (recentlyDeletedSessionIds.has(sid)) return;
+                        const remote = d.data();
+                        if (!remote || !Array.isArray(remote.questionIds)) return;
+                        const local = quizSessions[sid];
+                        if (local && sessionSyncTimers.has(sid) && (Number(local.updatedAt) || 0) >= (Number(remote.updatedAt) || 0)) {
+                            next[sid] = local;
+                        } else {
+                            next[sid] = { ...remote, sessionId: remote.sessionId || sid };
+                        }
+                    });
+                    // 아직 클라우드로 전송 대기 중인 신규 로컬 세션 보존
+                    sessionSyncTimers.forEach((_, sid) => {
+                        if (quizSessions[sid] && !next[sid] && !recentlyDeletedSessionIds.has(sid)) {
+                            next[sid] = quizSessions[sid];
+                        }
+                    });
+                    quizSessions = next;
+                    persistQuizSessionsLocally();
+                    updateSessionHistoryIndicators();
+                    const modal = document.getElementById('session-history-modal');
+                    if (modal && !modal.classList.contains('hidden')) {
+                        renderSessionHistoryModal();
+                    }
+                    handleMeta(snap);
+                }, (err) => console.warn('quiz_sessions snapshot error:', err))
+            );
         }
 
         function stopPublicQuestionsListener() {
@@ -17542,7 +18146,18 @@
             destroyAdminTab();
             destroyMembersTab();
             destroyFilterManagerModal();
-            closePrintExportModal();
+            closePrintExportModal(true);
+            closeSessionHistoryModal();
+            sessionSyncTimers.forEach(timer => clearTimeout(timer));
+            sessionSyncTimers.clear();
+            recentlyDeletedSessionIds.clear();
+            quizSessions = {};
+            currentSessionId = null;
+            currentSessionTitle = '';
+            currentSessionCreatedAt = 0;
+            currentSessionPersisted = false;
+            resumeBannerDismissed = false;
+            updateSessionHistoryIndicators();
             const printRoot = document.getElementById('print-sheet-root');
             if (printRoot) printRoot.innerHTML = '';
         }
@@ -17669,8 +18284,10 @@
             document.getElementById('shuffle-choices-toggle').checked = Boolean(userProgress.shuffleChoices);
 
             renderAuthHeader();
+            resumeBannerDismissed = false;
             switchTab(currentTab === 'admin' || currentTab === 'members' ? (isAdminUser(user) ? currentTab : 'quiz') : currentTab);
             rebuildQuestionBank(false);
+            updateSessionHistoryIndicators();
             startPublicQuestionsListener();
             startBuiltinOverridesListener();
             startFilterSettingsListener();
@@ -18117,6 +18734,42 @@
                 if (window.innerWidth <= 767) setMobileFilterCollapsed(true);
             });
             document.getElementById('start-bookmark-quiz-btn').addEventListener('click', startBookmarkQuiz);
+
+            // 학습 기록 / 이어풀기 모달 및 배너 이벤트
+            const openHistoryBtns = [
+                document.getElementById('open-session-history-header-btn'),
+                document.getElementById('open-session-history-btn'),
+                document.getElementById('mobile-open-session-history-btn'),
+                document.getElementById('quiz-resume-open-history-btn')
+            ];
+            openHistoryBtns.forEach(btn => {
+                if (btn) btn.addEventListener('click', openSessionHistoryModal);
+            });
+            document.getElementById('close-session-history-modal-btn')?.addEventListener('click', closeSessionHistoryModal);
+            document.getElementById('clear-all-sessions-btn')?.addEventListener('click', clearAllQuizSessions);
+            document.getElementById('session-history-modal')?.addEventListener('click', (e) => {
+                if (e.target.id === 'session-history-modal') closeSessionHistoryModal();
+            });
+            document.getElementById('session-history-list')?.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-session-action]');
+                if (!btn) return;
+                const action = btn.dataset.sessionAction;
+                const sid = btn.dataset.sessionId;
+                if (action === 'resume' && sid) resumeQuizSession(sid);
+                if (action === 'delete' && sid) deleteQuizSession(sid);
+            });
+            document.getElementById('quiz-resume-banner-btn')?.addEventListener('click', (e) => {
+                const sid = e.currentTarget.dataset.sessionId;
+                if (sid) resumeQuizSession(sid);
+            });
+            document.getElementById('quiz-resume-dismiss-btn')?.addEventListener('click', () => {
+                resumeBannerDismissed = true;
+                renderQuizResumeBanner();
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') flushAllPendingSessionCloudSyncs();
+            });
+            window.addEventListener('pagehide', flushAllPendingSessionCloudSyncs);
             document.getElementById('quiz-bookmark-btn').addEventListener('click', () => {
                 const q = sessionQueue[currentIndex];
                 if (q) toggleBookmark(q.id);
