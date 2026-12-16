@@ -1067,6 +1067,9 @@
                         <i class="fa-solid fa-database"></i><span>문제 은행</span>
                         <span id="total-count-badge" class="px-1.5 py-0.2 text-[11px] rounded-full bg-slate-200 text-slate-700">800</span>
                     </button>
+                    <button id="nav-analytics" type="button" class="px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+                        <span>📊 AI 학습 분석</span>
+                    </button>
                     <button id="nav-admin" type="button" style="display: none;" aria-hidden="true" class="hidden px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
                         <i class="fa-solid fa-shield-halved text-amber-600"></i><span>문제 관리</span>
                     </button>
@@ -1827,6 +1830,11 @@
                 <div id="bank-list-container" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
             </div>
         </section>
+
+        <!-- ========================================================= -->
+        <!-- 3-B. NURION AI 학습 분석 대시보드 탭 (일반 회원·관리자 공용)     -->
+        <!-- ========================================================= -->
+        <section id="tab-analytics" class="hidden space-y-5 fade-in"></section>
 
 
         <!-- ========================================================= -->
@@ -12198,6 +12206,7 @@
 
             if (currentTab === 'wrong') renderWrongNotes();
             if (currentTab === 'bank') renderBankList();
+            if (currentTab === 'analytics') renderAiAnalyticsDashboard();
             if (currentTab === 'admin' && isAdminUser(currentUser)) renderAdminList();
             if (currentTab === 'members' && isAdminUser(currentUser)) renderMembersList();
 
@@ -12734,11 +12743,11 @@
                     } catch {}
                 }
             }
-            if (!['quiz', 'wrong', 'bank', 'admin', 'members'].includes(tabName)) {
+            if (!['quiz', 'wrong', 'bank', 'analytics', 'admin', 'members'].includes(tabName)) {
                 tabName = 'quiz';
             }
             currentTab = tabName;
-            ['quiz', 'wrong', 'bank', 'admin', 'members'].forEach(t => {
+            ['quiz', 'wrong', 'bank', 'analytics', 'admin', 'members'].forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
                 const btn = document.getElementById(`nav-${t}`);
                 if (!sec || !btn) return;
@@ -12754,6 +12763,7 @@
 
             if (tabName === 'wrong') renderWrongNotes();
             if (tabName === 'bank') renderBankList();
+            if (tabName === 'analytics') renderAiAnalyticsDashboard();
             if (tabName === 'admin' && adminOk) renderAdminDashboard();
             if (tabName === 'members' && adminOk) renderMembersDashboard();
         }
@@ -16788,6 +16798,657 @@
         }
 
         // =========================================================================
+        // 12-C. NURION AI 학습 분석 (개인 누적 통계 집계 · 과락 진단 · 취약 영역 TOP 5 · 맞춤 보완 퀴즈)
+        // =========================================================================
+        const OFFICIAL_8_SUBJECTS = [
+            '기본간호학',
+            '성인간호학',
+            '모성간호학',
+            '정신간호학',
+            '간호관리학',
+            '아동간호학',
+            '지역사회간호학',
+            '보건의약관계법규'
+        ];
+        let lastAiAnalyticsSnapshot = null;
+
+        function computeAiLearningAnalytics() {
+            // 1) solvedHistory + quizSessions + wrongNotes를 문항 ID별로 중복 없이 통합 집계
+            const perQuestionStats = new Map();
+
+            Object.entries(solvedHistory || {}).forEach(([rawId, h]) => {
+                if (!h || typeof h !== 'object') return;
+                const key = qKey(rawId);
+                const attempts = Number(h.attempts) || 0;
+                const correct = Number(h.correctCount) || 0;
+                const wrong = Number(h.wrongCount) || Math.max(0, attempts - correct);
+                if (attempts > 0 || correct > 0 || wrong > 0) {
+                    perQuestionStats.set(key, {
+                        attempts: Math.max(attempts, correct + wrong),
+                        correct,
+                        wrong,
+                        hasWrongNote: false,
+                        isUncertain: false
+                    });
+                }
+            });
+
+            // quiz_sessions에만 존재하고 solvedHistory에 아직 반영되지 않은 답안 보조 반영
+            Object.values(quizSessions || {}).forEach(sess => {
+                const ansMap = sess && sess.userAnswers && typeof sess.userAnswers === 'object' ? sess.userAnswers : {};
+                Object.entries(ansMap).forEach(([rawId, ans]) => {
+                    if (!ans || ans.chosenIdx === null || ans.chosenIdx === undefined) return;
+                    const key = qKey(rawId);
+                    if (!perQuestionStats.has(key)) {
+                        const isRight = Boolean(ans.isCorrect);
+                        perQuestionStats.set(key, {
+                            attempts: 1,
+                            correct: isRight ? 1 : 0,
+                            wrong: isRight ? 0 : 1,
+                            hasWrongNote: false,
+                            isUncertain: false
+                        });
+                    }
+                });
+            });
+
+            // wrongNotes 및 ❓ 헷갈림(찍음) 플래그 결합
+            Object.entries(wrongNotes || {}).forEach(([rawId, meta]) => {
+                if (!meta || typeof meta !== 'object') return;
+                const key = qKey(rawId);
+                const uncertain = Boolean(meta.isGuessedCorrect || meta.uncertainChecked);
+                const wCnt = Number(meta.wrongCount) || 1;
+                const prev = perQuestionStats.get(key);
+                if (prev) {
+                    prev.hasWrongNote = true;
+                    if (uncertain) prev.isUncertain = true;
+                } else {
+                    perQuestionStats.set(key, {
+                        attempts: wCnt,
+                        correct: meta.isGuessedCorrect ? 1 : 0,
+                        wrong: meta.isGuessedCorrect ? 0 : wCnt,
+                        hasWrongNote: true,
+                        isUncertain: uncertain
+                    });
+                }
+            });
+
+            // 과목별 · 세부 영역별 버킷 초기화
+            const subjectMap = new Map();
+            OFFICIAL_8_SUBJECTS.forEach(sub => {
+                subjectMap.set(sub, {
+                    subject: sub,
+                    attempts: 0,
+                    correct: 0,
+                    wrong: 0,
+                    uniqueSolved: 0,
+                    wrongNoteCount: 0,
+                    uncertainCount: 0,
+                    totalBankCount: 0
+                });
+            });
+
+            questions.forEach(q => {
+                if (q.isDeleted) return;
+                const sub = q.subject || '미분류';
+                if (subjectMap.has(sub)) {
+                    subjectMap.get(sub).totalBankCount += 1;
+                }
+            });
+
+            const domainMap = new Map();
+            let totalAttempts = 0;
+            let totalCorrect = 0;
+            let totalWrong = 0;
+            let uniqueSolvedCount = 0;
+            let uncertainCount = 0;
+            let activeWrongNoteCount = 0;
+
+            perQuestionStats.forEach((st, key) => {
+                const q = questionLookup.get(key);
+                if (!q) return;
+
+                const subject = q.subject || '미분류';
+                const field = q.field || '일반';
+                const domain = q.domain || q.area || '기본';
+
+                totalAttempts += st.attempts;
+                totalCorrect += st.correct;
+                totalWrong += st.wrong;
+                if (st.attempts > 0) uniqueSolvedCount += 1;
+                if (st.isUncertain) uncertainCount += 1;
+                if (st.hasWrongNote) activeWrongNoteCount += 1;
+
+                if (subjectMap.has(subject)) {
+                    const sb = subjectMap.get(subject);
+                    sb.attempts += st.attempts;
+                    sb.correct += st.correct;
+                    sb.wrong += st.wrong;
+                    if (st.attempts > 0) sb.uniqueSolved += 1;
+                    if (st.hasWrongNote) sb.wrongNoteCount += 1;
+                    if (st.isUncertain) sb.uncertainCount += 1;
+                }
+
+                const dKey = `${subject}|||${field}|||${domain}`;
+                if (!domainMap.has(dKey)) {
+                    domainMap.set(dKey, {
+                        key: dKey,
+                        subject,
+                        field,
+                        domain,
+                        attempts: 0,
+                        correct: 0,
+                        wrong: 0,
+                        uniqueSolved: 0,
+                        wrongNoteCount: 0,
+                        uncertainCount: 0
+                    });
+                }
+                const dm = domainMap.get(dKey);
+                dm.attempts += st.attempts;
+                dm.correct += st.correct;
+                dm.wrong += st.wrong;
+                if (st.attempts > 0) dm.uniqueSolved += 1;
+                if (st.hasWrongNote) dm.wrongNoteCount += 1;
+                if (st.isUncertain) dm.uncertainCount += 1;
+            });
+
+            const overallAccuracy = totalAttempts > 0 ? (totalCorrect / totalAttempts) * 100 : 0;
+
+            const subjectStats = OFFICIAL_8_SUBJECTS.map(sub => {
+                const sb = subjectMap.get(sub);
+                const accuracy = sb.attempts > 0 ? (sb.correct / sb.attempts) * 100 : null;
+                let status = 'insufficient'; // 표본 부족 (5문항 미만)
+                if (sb.attempts >= 5 && accuracy !== null) {
+                    if (accuracy < 40) status = 'fail_risk';
+                    else if (accuracy < 60) status = 'focus';
+                    else status = 'stable';
+                }
+                return {
+                    ...sb,
+                    accuracy,
+                    status
+                };
+            });
+
+            const failRiskSubjects = subjectStats
+                .filter(s => s.status === 'fail_risk')
+                .sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100));
+
+            const focusSubjects = subjectStats
+                .filter(s => s.status === 'focus')
+                .sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100));
+
+            const weakDomainsAll = [...domainMap.values()]
+                .filter(d => d.attempts > 0)
+                .map(d => {
+                    const accuracy = (d.correct / d.attempts) * 100;
+                    const weaknessPenalty = (100 - accuracy) * Math.log2(d.attempts + 2)
+                        + d.wrong * 12
+                        + d.uncertainCount * 9
+                        + d.wrongNoteCount * 6;
+                    return {
+                        ...d,
+                        accuracy,
+                        riskScore: weaknessPenalty
+                    };
+                })
+                .filter(d => d.wrong > 0 || d.uncertainCount > 0 || d.accuracy < 80)
+                .sort((a, b) => b.riskScore - a.riskScore || a.accuracy - b.accuracy);
+
+            const weakDomainsTop5 = weakDomainsAll.slice(0, 5);
+            const sessionsList = getSortedQuizSessions();
+
+            return {
+                totalAttempts,
+                totalCorrect,
+                totalWrong,
+                uniqueSolvedCount,
+                uncertainCount,
+                activeWrongNoteCount,
+                overallAccuracy,
+                isPassRange: overallAccuracy >= 60,
+                hasEnoughData: totalAttempts >= 10,
+                subjectStats,
+                failRiskSubjects,
+                focusSubjects,
+                weakDomainsTop5,
+                totalSessions: sessionsList.length,
+                completedSessions: sessionsList.filter(isSessionCompleted).length
+            };
+        }
+
+        function buildAiCoachingComment(data) {
+            const avgStr = `${data.overallAccuracy.toFixed(1)}%`;
+            const topWeak = data.weakDomainsTop5[0] || null;
+            const topWeakLabel = topWeak
+                ? `'${topWeak.subject} - ${topWeak.field}${topWeak.domain && topWeak.domain !== topWeak.field ? ` (${topWeak.domain})` : ''}'`
+                : '';
+
+            const sentences = [];
+
+            if (data.isPassRange && data.failRiskSubjects.length > 0) {
+                const riskList = data.failRiskSubjects
+                    .slice(0, 2)
+                    .map(s => `'${s.subject}(${s.accuracy.toFixed(1)}%)'`)
+                    .join(', ');
+                const extra = data.failRiskSubjects.length > 2 ? ` 외 ${data.failRiskSubjects.length - 2}과목` : '';
+                sentences.push(`전체 평균은 ${avgStr}로 합격권(60% 이상)이나, ${riskList}${extra}이 40% 과락 기준선 아래에 있어 우선 보완이 필요합니다.`);
+            } else if (!data.isPassRange && data.failRiskSubjects.length > 0) {
+                const gap = (60 - data.overallAccuracy).toFixed(1);
+                const riskList = data.failRiskSubjects
+                    .slice(0, 2)
+                    .map(s => `'${s.subject}(${s.accuracy.toFixed(1)}%)'`)
+                    .join(', ');
+                sentences.push(`전체 평균은 ${avgStr}로 합격 기준(60%) 대비 ${gap}%p 부족하며, ${riskList}이 과락 위험(40% 미만) 구간입니다. 과락 과목부터 집중 보완해 기본 점수를 확보하세요.`);
+            } else if (!data.isPassRange) {
+                const gap = (60 - data.overallAccuracy).toFixed(1);
+                sentences.push(`과락 위험 과목은 없으나 전체 평균이 ${avgStr}로 합격 기준(60%)까지 ${gap}%p 더 필요합니다.`);
+            } else if (data.focusSubjects.length > 0) {
+                const focusList = data.focusSubjects
+                    .slice(0, 2)
+                    .map(s => `'${s.subject}(${s.accuracy.toFixed(1)}%)'`)
+                    .join(', ');
+                sentences.push(`전체 평균은 ${avgStr}로 안정적인 합격권이며 과락 위험 과목도 없습니다. 다만 ${focusList}이 집중 보완(40~59%) 구간이므로 한 단계 더 끌어올려 보세요.`);
+            } else {
+                sentences.push(`훌륭합니다! 전체 평균 ${avgStr}로 과락 위험 없이 안정적인 합격 페이스입니다. 남은 취약 영역과 오답을 정리하며 실전 감각을 유지하세요.`);
+            }
+
+            if (topWeak) {
+                sentences.push(`특히 ${topWeakLabel} 영역의 오답률이 높습니다(정답률 ${topWeak.accuracy.toFixed(1)}% · 오답 ${topWeak.wrong}회).`);
+            }
+
+            if (data.uncertainCount > 0) {
+                sentences.push(`'❓ 헷갈림(찍음)'으로 표시한 ${data.uncertainCount}문항도 취약 지표에 함께 반영되어 있으니 개념 근거를 꼭 다시 확인하세요.`);
+            }
+
+            return sentences.join(' ');
+        }
+
+        function buildFocusedRemediationPool(candidateQuestions, maxCount = 15) {
+            const active = candidateQuestions.filter(q => q && !q.isDeleted);
+            const tier1Weak = [];
+            const tier2Unsolved = [];
+            const tier3Solved = [];
+
+            active.forEach(q => {
+                const k = qKey(q.id);
+                const wMeta = wrongNotes[k];
+                const hMeta = solvedHistory[k];
+                const isWrongOrUncertain = Boolean(
+                    wMeta ||
+                    (hMeta && (Number(hMeta.wrongCount) || 0) > 0)
+                );
+                const isUnsolved = !hMeta || !(Number(hMeta.attempts) > 0);
+
+                if (isWrongOrUncertain) {
+                    const weight = (Number(wMeta?.wrongCount) || 0) * 2
+                        + (Number(hMeta?.wrongCount) || 0)
+                        + (wMeta?.isGuessedCorrect || wMeta?.uncertainChecked ? 2 : 0)
+                        + Math.random() * 0.5;
+                    tier1Weak.push({ q, weight });
+                } else if (isUnsolved) {
+                    tier2Unsolved.push(q);
+                } else {
+                    const acc = (Number(hMeta.correctCount) || 0) / Math.max(1, Number(hMeta.attempts) || 1);
+                    tier3Solved.push({ q, acc });
+                }
+            });
+
+            tier1Weak.sort((a, b) => b.weight - a.weight);
+            const t1 = tier1Weak.map(x => x.q);
+            const t2 = shuffleArray(tier2Unsolved);
+            tier3Solved.sort((a, b) => a.acc - b.acc);
+            const t3 = tier3Solved.map(x => x.q);
+
+            const picked = [];
+            const seen = new Set();
+            let t1Picked = 0;
+            let t2Picked = 0;
+
+            const pushFrom = (list, kind) => {
+                for (const q of list) {
+                    if (picked.length >= maxCount) break;
+                    const k = qKey(q.id);
+                    if (seen.has(k)) continue;
+                    seen.add(k);
+                    picked.push(q);
+                    if (kind === 1) t1Picked += 1;
+                    if (kind === 2) t2Picked += 1;
+                }
+            };
+
+            pushFrom(t1, 1);
+            pushFrom(t2, 2);
+            pushFrom(t3, 3);
+
+            return { pool: picked, t1Picked, t2Picked };
+        }
+
+        function launchFocusedRemediationQuiz({ candidateQuestions, maxCount, title }) {
+            const { pool, t1Picked, t2Picked } = buildFocusedRemediationPool(candidateQuestions, maxCount);
+            if (!pool || pool.length === 0) {
+                showToast('해당 범위에서 출제할 수 있는 활성 문항이 없습니다.', 'error');
+                return;
+            }
+            switchTab('quiz');
+            startNewQuizSession(pool, title);
+            if (window.innerWidth <= 767) setMobileFilterCollapsed(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast(`🎯 '${title}' ${pool.length}제 시작 (취약·헷갈림 ${t1Picked} · 미풀이 ${t2Picked})`, 'success');
+        }
+
+        function startAiSubjectFocusQuiz(subjectName) {
+            const candidates = questions.filter(q => !q.isDeleted && q.subject === subjectName);
+            launchFocusedRemediationQuiz({
+                candidateQuestions: candidates,
+                maxCount: 15,
+                title: `AI 집중 보완 · ${subjectName}`
+            });
+        }
+
+        function startAiWeakDomainFocusQuiz(domainIdx) {
+            const data = lastAiAnalyticsSnapshot || computeAiLearningAnalytics();
+            const target = data.weakDomainsTop5[domainIdx];
+            if (!target) {
+                showToast('선택한 취약 영역 정보를 찾을 수 없습니다.', 'error');
+                return;
+            }
+            const candidates = questions.filter(q => {
+                if (q.isDeleted) return false;
+                const d = q.domain || q.area || '기본';
+                return q.subject === target.subject && (q.field || '일반') === target.field && d === target.domain;
+            });
+            launchFocusedRemediationQuiz({
+                candidateQuestions: candidates,
+                maxCount: 15,
+                title: `AI 취약 영역 집중 · ${target.subject} > ${target.domain}`
+            });
+        }
+
+        function startAiMixedWeak20Quiz() {
+            const data = lastAiAnalyticsSnapshot || computeAiLearningAnalytics();
+            const targetDomainKeys = new Set(data.weakDomainsTop5.map(d => d.key));
+            const prioritySubjectNames = new Set([
+                ...data.failRiskSubjects.map(s => s.subject),
+                ...data.focusSubjects.map(s => s.subject)
+            ]);
+
+            let candidates = questions.filter(q => {
+                if (q.isDeleted) return false;
+                const key = qKey(q.id);
+                const dKey = `${q.subject || '미분류'}|||${q.field || '일반'}|||${q.domain || q.area || '기본'}`;
+                return Boolean(wrongNotes[key]) || targetDomainKeys.has(dKey) || prioritySubjectNames.has(q.subject);
+            });
+
+            if (candidates.length < 20) {
+                candidates = questions.filter(q => !q.isDeleted);
+            }
+
+            launchFocusedRemediationQuiz({
+                candidateQuestions: candidates,
+                maxCount: 20,
+                title: 'AI 전체 취약 영역 혼합 20제'
+            });
+        }
+
+        function renderAiAnalyticsDashboard() {
+            const sec = document.getElementById('tab-analytics');
+            if (!sec) return;
+
+            const data = computeAiLearningAnalytics();
+            lastAiAnalyticsSnapshot = data;
+
+            // 신규 회원 / 표본 부족 빈 상태 (10문항 미만)
+            if (!data.hasEnoughData) {
+                const remain = Math.max(0, 10 - data.totalAttempts);
+                const pct = Math.min(100, Math.round((data.totalAttempts / 10) * 100));
+                sec.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-10 text-center space-y-5 max-w-2xl mx-auto">
+                        <div class="w-16 h-16 rounded-2xl bg-nurion-50 border border-nurion-200 text-nurion-600 flex items-center justify-center mx-auto text-3xl shadow-xs">
+                            <i class="fa-solid fa-chart-line"></i>
+                        </div>
+                        <div class="space-y-2">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-nurion-50 text-nurion-700 border border-nurion-200 text-xs font-extrabold">
+                                📊 NURION AI 학습 분석
+                            </span>
+                            <h2 class="text-base sm:text-xl font-extrabold text-slate-900 leading-snug">
+                                아직 풀이 기록이 부족합니다.<br class="hidden sm:inline">
+                                퀴즈를 10문항 이상 풀면 AI 학습 분석 리포트가 생성됩니다.
+                            </h2>
+                            <p class="text-xs sm:text-sm text-slate-500">
+                                8개 공식 과목별 합격·과락 위험 진단, 취약 세부 영역 TOP 5, 맞춤 보완 퀴즈가 자동으로 구성됩니다.
+                            </p>
+                        </div>
+
+                        <div class="max-w-sm mx-auto bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                            <div class="flex items-center justify-between text-xs font-extrabold">
+                                <span class="text-slate-600">분석 리포트 생성까지</span>
+                                <span class="text-nurion-700">${data.totalAttempts} / 10문항 (${remain}문항 남음)</span>
+                            </div>
+                            <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                                <div class="bg-nurion-600 h-full rounded-full transition-all" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <button id="ai-empty-go-quiz-btn" type="button" class="px-6 py-3 rounded-xl bg-nurion-600 hover:bg-nurion-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-sm transition-all inline-flex items-center gap-2">
+                                <i class="fa-solid fa-play"></i>
+                                <span>퀴즈 풀러 가기</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('ai-empty-go-quiz-btn')?.addEventListener('click', () => {
+                    switchTab('quiz');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+                return;
+            }
+
+            const coachingComment = buildAiCoachingComment(data);
+            const avgFormatted = data.overallAccuracy.toFixed(1);
+            const failCnt = data.failRiskSubjects.length;
+
+            const subjectRowsHtml = data.subjectStats.map(s => {
+                const hasData = s.attempts > 0 && s.accuracy !== null;
+                const accText = hasData ? `${s.accuracy.toFixed(1)}%` : '-';
+                const barWidth = hasData ? Math.max(2, Math.min(100, Math.round(s.accuracy))) : 0;
+
+                let statusBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">표본 부족</span>`;
+                let barColor = 'bg-slate-400';
+                let cardHighlight = 'border-slate-200 bg-white';
+
+                if (s.status === 'fail_risk') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold">🚨 과락 위험</span>`;
+                    barColor = 'bg-rose-500';
+                    cardHighlight = 'border-rose-200 bg-rose-50/30';
+                } else if (s.status === 'focus') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-extrabold">⚠️ 집중 보완</span>`;
+                    barColor = 'bg-amber-500';
+                    cardHighlight = 'border-amber-200 bg-amber-50/20';
+                } else if (s.status === 'stable') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">✅ 안정권</span>`;
+                    barColor = 'bg-emerald-500';
+                }
+
+                return `
+                    <div class="rounded-2xl border ${cardHighlight} p-3.5 sm:p-4 space-y-2.5 transition-all">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span class="text-sm font-extrabold text-slate-900">${escapeHtml(s.subject)}</span>
+                                ${statusBadge}
+                                ${s.uncertainCount > 0 ? `<span class="px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">❓ 헷갈림 ${s.uncertainCount}</span>` : ''}
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="text-xs text-slate-500 font-semibold">${s.attempts}회 풀이</span>
+                                <span class="text-sm sm:text-base font-black ${s.status === 'fail_risk' ? 'text-rose-600' : s.status === 'focus' ? 'text-amber-700' : s.status === 'stable' ? 'text-emerald-700' : 'text-slate-500'}">${accText}</span>
+                                <button type="button" data-ai-focus-subject="${escapeHtml(s.subject)}" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-nurion-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap">
+                                    🎯 집중 풀기
+                                </button>
+                            </div>
+                        </div>
+                        <div class="relative w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                            <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${barWidth}%"></div>
+                            <span title="과락 기준선 40%" class="absolute top-0 bottom-0 left-[40%] w-[1.5px] bg-rose-400/80 pointer-events-none"></span>
+                            <span title="합격 기준선 60%" class="absolute top-0 bottom-0 left-[60%] w-[1.5px] bg-emerald-500/80 pointer-events-none"></span>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                            <span>정답 ${s.correct} · 오답 ${s.wrong} (고유 ${s.uniqueSolved}/${s.totalBankCount}문항)</span>
+                            <span>${s.attempts < 5 ? '5문항 이상 풀이 시 등급 판정' : (s.status === 'fail_risk' ? '40% 과락선 미만 · 최우선 학습' : s.status === 'focus' ? '60% 합격선까지 보완 권장' : '합격 기준 충족')}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const weakTop5Html = data.weakDomainsTop5.length > 0
+                ? data.weakDomainsTop5.map((d, idx) => {
+                    const barW = Math.max(4, Math.min(100, Math.round(d.accuracy)));
+                    const barCls = d.accuracy < 40 ? 'bg-rose-500' : d.accuracy < 60 ? 'bg-amber-500' : 'bg-nurion-500';
+                    return `
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="min-w-0 flex-1 space-y-2">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[11px] font-black">TOP ${idx + 1}</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-nurion-50 text-nurion-700 border border-nurion-200 text-[11px] font-extrabold">${escapeHtml(d.subject)}</span>
+                                    <span class="text-slate-300 text-xs">&gt;</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-bold">${escapeHtml(d.field)}</span>
+                                    <span class="text-slate-300 text-xs">&gt;</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-extrabold">${escapeHtml(d.domain)}</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold">
+                                    <span class="${d.accuracy < 40 ? 'text-rose-600' : d.accuracy < 60 ? 'text-amber-700' : 'text-slate-700'}">정답률 ${d.accuracy.toFixed(1)}%</span>
+                                    <span class="text-rose-600">오답 ${d.wrong}회</span>
+                                    <span class="text-slate-500">총 ${d.attempts}회 풀이</span>
+                                    ${d.uncertainCount > 0 ? `<span class="text-purple-700">❓ 헷갈림 ${d.uncertainCount}건</span>` : ''}
+                                </div>
+                                <div class="w-full max-w-md bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                    <div class="${barCls} h-full rounded-full" style="width: ${barW}%"></div>
+                                </div>
+                            </div>
+                            <button type="button" data-ai-focus-domain-idx="${idx}" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-nurion-600 hover:bg-nurion-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>🎯 이 영역 집중 15제 풀기</span>
+                            </button>
+                        </div>
+                    `;
+                }).join('')
+                : `
+                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-1.5">
+                        <div class="text-2xl">🎉</div>
+                        <p class="text-sm font-extrabold text-emerald-900">현재 뚜렷한 취약 영역이 발견되지 않았습니다!</p>
+                        <p class="text-xs text-emerald-700">아직 풀지 않은 새로운 회차나 과목으로 범위를 넓혀 실전 완성도를 높여 보세요.</p>
+                    </div>
+                `;
+
+            sec.innerHTML = `
+                <!-- 1. 상단 종합 합격 진단 카드 + AI 학습 코칭 배너 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-lg sm:text-xl font-black text-slate-900">📊 NURION AI 학습 분석</h2>
+                                <span class="px-2 py-0.5 rounded-full bg-nurion-50 text-nurion-700 border border-nurion-200 text-[11px] font-extrabold">실시간 누적 진단</span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-500">누적 풀이·오답노트·세션 기록·헷갈림 체크를 종합해 과락 위험과 취약 세부 영역을 정밀 분석합니다.</p>
+                        </div>
+                        <button id="ai-start-mixed-weak-btn" type="button" class="shrink-0 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                            <span>🔥 전체 취약 영역 혼합 20제 바로 시작</span>
+                        </button>
+                    </div>
+
+                    <!-- 핵심 지표 3종 KPI -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-1">
+                            <div class="text-xs font-bold text-slate-500 flex items-center justify-between">
+                                <span>누적 풀이 문항 수</span>
+                                <i class="fa-solid fa-layer-group text-nurion-500"></i>
+                            </div>
+                            <div class="text-2xl sm:text-3xl font-black text-slate-900">${data.totalAttempts.toLocaleString()}<span class="text-sm font-bold text-slate-500 ml-1">회</span></div>
+                            <div class="text-[11px] font-semibold text-slate-500">고유 ${data.uniqueSolvedCount}문항 · ❓ 헷갈림 ${data.uncertainCount}건</div>
+                        </div>
+
+                        <div class="rounded-2xl border ${data.isPassRange ? 'border-emerald-200 bg-emerald-50/50' : 'border-rose-200 bg-rose-50/50'} p-4 space-y-1">
+                            <div class="text-xs font-bold text-slate-600 flex items-center justify-between">
+                                <span>전체 평균 정답률</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${data.isPassRange ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                                    ${data.isPassRange ? '✅ 합격권 (60%↑)' : '⚠️ 합격선 미만 (60%↓)'}
+                                </span>
+                            </div>
+                            <div class="text-2xl sm:text-3xl font-black ${data.isPassRange ? 'text-emerald-700' : 'text-rose-700'}">${avgFormatted}<span class="text-base font-extrabold ml-0.5">%</span></div>
+                            <div class="text-[11px] font-semibold text-slate-600">정답 ${data.totalCorrect} · 오답 ${data.totalWrong} (국시 총점 합격 기준 60%)</div>
+                        </div>
+
+                        <div class="rounded-2xl border ${failCnt > 0 ? 'border-rose-300 bg-rose-50/70' : 'border-emerald-200 bg-emerald-50/40'} p-4 space-y-1">
+                            <div class="text-xs font-bold text-slate-600 flex items-center justify-between">
+                                <span>과락 위험 과목 수</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${failCnt > 0 ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
+                                    ${failCnt > 0 ? '🚨 과락 경고' : '✅ 과락 없음'}
+                                </span>
+                            </div>
+                            <div class="text-2xl sm:text-3xl font-black ${failCnt > 0 ? 'text-rose-700' : 'text-emerald-700'}">${failCnt}<span class="text-sm font-bold ml-1">과목</span></div>
+                            <div class="text-[11px] font-semibold text-slate-600">과목별 40% 미만 기준 (5문항 이상 풀이)</div>
+                        </div>
+                    </div>
+
+                    <!-- AI 학습 코칭 코멘트 배너 -->
+                    <div class="rounded-2xl bg-gradient-to-r from-slate-900 via-nurion-900 to-indigo-900 text-white p-4 sm:p-5 shadow-sm flex items-start gap-3">
+                        <span class="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 text-amber-300 text-base mt-0.5">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        </span>
+                        <div class="min-w-0 space-y-1">
+                            <div class="text-xs font-extrabold text-sky-200 tracking-wide">NURION AI 맞춤 학습 코칭</div>
+                            <p class="text-xs sm:text-sm font-medium text-white/95 leading-relaxed break-keep">${escapeHtml(coachingComment)}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 8개 공식 시험과목별 성취도 & 과락 경고 차트 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-bars-progress text-nurion-600"></i>
+                                <span>8개 공식 시험과목별 성취도 &amp; 과락 경고</span>
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">프로그레스 바 내부 세로선: <span class="text-rose-600 font-bold">빨간선 40%(과락 기준)</span> · <span class="text-emerald-600 font-bold">초록선 60%(합격 기준)</span></p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
+                            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">🚨 과락 위험(&lt;40%)</span>
+                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">⚠️ 집중 보완(40~59%)</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">✅ 안정권(60%↑)</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        ${subjectRowsHtml}
+                    </div>
+                </div>
+
+                <!-- 3. 세부 분야(계통) & 영역별 취약점 TOP 5 정밀 진단 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
+                    <div class="pb-3 border-b border-slate-100">
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-crosshairs text-rose-600"></i>
+                            <span>세부 분야(계통) &amp; 영역별 취약점 TOP 5 정밀 진단</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">정답률·누적 오답·❓ 헷갈림 체크를 가중 분석해 가장 시급한 5개 세부 영역을 추출했습니다.</p>
+                    </div>
+                    <div class="space-y-3">
+                        ${weakTop5Html}
+                    </div>
+                </div>
+            `;
+
+            // 대시보드 내 원클릭 집중 풀기 버튼 이벤트 바인딩
+            document.getElementById('ai-start-mixed-weak-btn')?.addEventListener('click', startAiMixedWeak20Quiz);
+            sec.querySelectorAll('button[data-ai-focus-subject]').forEach(btn => {
+                btn.addEventListener('click', () => startAiSubjectFocusQuiz(btn.dataset.aiFocusSubject));
+            });
+            sec.querySelectorAll('button[data-ai-focus-domain-idx]').forEach(btn => {
+                btn.addEventListener('click', () => startAiWeakDomainFocusQuiz(parseInt(btn.dataset.aiFocusDomainIdx, 10)));
+            });
+        }
+
+        // =========================================================================
         // 13. 관리자 전용 UI & Firestore 공용 문제 CRUD (모듈 비공개)
         // =========================================================================
         function destroyAdminTab() {
@@ -18736,6 +19397,7 @@
                     persistCurrentStateLocally();
                     updateHeaderBadges();
                     if (currentTab === 'wrong') renderWrongNotes();
+                    if (currentTab === 'analytics') renderAiAnalyticsDashboard();
                     handleMeta(snap);
                 }, (err) => console.warn('wrongNotes snapshot error:', err))
             );
@@ -18748,6 +19410,7 @@
                     persistCurrentStateLocally();
                     updateHeaderBadges();
                     if (currentTab === 'bank') renderBankList();
+                    if (currentTab === 'analytics') renderAiAnalyticsDashboard();
                     if (currentTab === 'quiz' && sessionQueue[currentIndex]) renderCurrentQuestion();
                     handleMeta(snap);
                 }, (err) => console.warn('solvedHistory snapshot error:', err))
@@ -19115,6 +19778,7 @@
                 updateHeaderBadges();
                 if (currentTab === 'wrong') renderWrongNotes();
                 if (currentTab === 'bank') renderBankList();
+                if (currentTab === 'analytics') renderAiAnalyticsDashboard();
                 if (currentTab === 'quiz' && sessionQueue[currentIndex]) renderCurrentQuestion();
 
                 startUserRealtimeListeners(user.uid);
@@ -19464,6 +20128,7 @@
             document.getElementById('nav-quiz').addEventListener('click', () => switchTab('quiz'));
             document.getElementById('nav-wrong').addEventListener('click', () => switchTab('wrong'));
             document.getElementById('nav-bank').addEventListener('click', () => switchTab('bank'));
+            document.getElementById('nav-analytics').addEventListener('click', () => switchTab('analytics'));
             document.getElementById('nav-admin').addEventListener('click', () => switchTab('admin'));
             document.getElementById('nav-members').addEventListener('click', () => switchTab('members'));
 
