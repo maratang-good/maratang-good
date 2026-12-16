@@ -14,7 +14,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -13783,12 +13783,943 @@
         }
 
         // =========================================================================
-        // 12-B. 오답노트 및 맞춤 시험지 PDF/인쇄 내보내기 (A4 최적화 3종 양식)
+        // 12-B. 오답노트 및 맞춤 시험지 벡터 PDF / 인쇄 내보내기 (A4 최적화 3종 양식)
         // =========================================================================
         let printModalOriginTab = 'wrong';
         let isGeneratingPdf = false;
         const ORIGINAL_DOC_TITLE = document.title;
         const STANDALONE_PRINT_GUIDE_MSG = '홈 화면 앱 모드에서는 브라우저 인쇄 대신 [PDF 파일 직접 다운로드] 버튼을 이용해 주세요.';
+
+        // jsPDF 벡터 한글 텍스트 임베딩용 NanumGothic TTF 폰트 CDN 및 메모리 캐시
+        const PDF_KOREAN_FONT_FAMILY = 'NanumGothic';
+        const PDF_KOREAN_FONT_URLS = {
+            normal: [
+                'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Regular.ttf',
+                'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf'
+            ],
+            bold: [
+                'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Bold.ttf',
+                'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Bold.ttf'
+            ]
+        };
+        let pdfKoreanFontCache = null;
+        let pdfKoreanFontLoadingPromise = null;
+
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            const chunkSize = 0x8000;
+            const chunks = [];
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+                chunks.push(String.fromCharCode.apply(null, slice));
+            }
+            return btoa(chunks.join(''));
+        }
+
+        async function fetchTtfFontBase64(candidateUrls) {
+            let lastErr = null;
+            for (const url of candidateUrls) {
+                try {
+                    const res = await fetch(url, { mode: 'cors', cache: 'force-cache' });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const buf = await res.arrayBuffer();
+                    if (!buf || buf.byteLength < 10000) throw new Error('Invalid font payload');
+                    return arrayBufferToBase64(buf);
+                } catch (err) {
+                    lastErr = err;
+                }
+            }
+            throw lastErr || new Error('한글 폰트 다운로드 실패');
+        }
+
+        async function loadKoreanPdfFonts() {
+            if (pdfKoreanFontCache) return pdfKoreanFontCache;
+            if (!pdfKoreanFontLoadingPromise) {
+                pdfKoreanFontLoadingPromise = Promise.all([
+                    fetchTtfFontBase64(PDF_KOREAN_FONT_URLS.normal),
+                    fetchTtfFontBase64(PDF_KOREAN_FONT_URLS.bold)
+                ]).then(([normal, bold]) => {
+                    pdfKoreanFontCache = { normal, bold };
+                    return pdfKoreanFontCache;
+                }).catch((err) => {
+                    pdfKoreanFontLoadingPromise = null;
+                    throw err;
+                });
+            }
+            return pdfKoreanFontLoadingPromise;
+        }
+
+        function sanitizePdfText(raw) {
+            if (raw === null || raw === undefined) return '';
+            return String(raw)
+                .replace(/\r\n?/g, '\n')
+                .replace(/\t/g, '  ')
+                .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+        }
+
+        function splitPdfMultilineText(doc, text, maxWidth) {
+            const safe = sanitizePdfText(text);
+            const paragraphs = safe.split('\n');
+            const out = [];
+            for (const para of paragraphs) {
+                const trimmedRight = para.replace(/\s+$/, '');
+                if (!trimmedRight) {
+                    out.push('');
+                    continue;
+                }
+                const wrapped = doc.splitTextToSize(trimmedRight, maxWidth);
+                if (Array.isArray(wrapped)) {
+                    for (const line of wrapped) out.push(line);
+                } else if (wrapped) {
+                    out.push(String(wrapped));
+                }
+            }
+            return out.length > 0 ? out : [''];
+        }
+
+        function pdfLineHeightMm(fontSizePt, multiplier = 1.48) {
+            return fontSizePt * 0.352778 * multiplier;
+        }
+
+        function drawPdfVectorHeader(doc, { conditionLabel, format, total }) {
+            const PAGE_W = 210;
+            const MARGIN_L = 13;
+            const MARGIN_R = 13;
+            const CONTENT_W = PAGE_W - MARGIN_L - MARGIN_R; // 184mm
+            const printDate = formatPrintDateIso();
+            const badgeText = {
+                exam: '실전 시험지형 (2단)',
+                study: '오답노트 학습지형 (1단)',
+                workbook: '백지 복습 워크북형 (1단)'
+            }[format] || '실전 시험지형 (2단)';
+
+            let y = 13;
+
+            // 상단 굵은 구분선
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.75);
+            doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+            y += 2.6;
+
+            // 우측 양식 배지 너비 계산
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(8);
+            const badgeTextW = doc.getTextWidth(badgeText);
+            const badgeW = badgeTextW + 6;
+            const badgeH = 6;
+            const badgeX = PAGE_W - MARGIN_R - badgeW;
+
+            // 브랜드 & 메인 타이틀
+            doc.setTextColor(55, 65, 81);
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(7.2);
+            doc.text('NURION · National Nursing Licensing Exam Prep', MARGIN_L, y, { baseline: 'top' });
+
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(14);
+            doc.text('NURION 간호사 국가시험 맞춤 학습지', MARGIN_L, y + 3.4, { baseline: 'top' });
+
+            // 우측 양식 배지 박스
+            doc.setFillColor(243, 244, 246);
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.32);
+            doc.roundedRect(badgeX, y + 2.4, badgeW, badgeH, 1, 1, 'FD');
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(8);
+            doc.text(badgeText, badgeX + badgeW / 2, y + 4.0, { align: 'center', baseline: 'top' });
+
+            y += 10.8;
+
+            // 헤더 중단 얇은 구분선
+            doc.setDrawColor(156, 163, 175);
+            doc.setLineWidth(0.22);
+            doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+            y += 2.4;
+
+            // 메타 정보 좌/우 배치
+            const rightReserveW = 66;
+            const metaLeftMaxW = CONTENT_W - rightReserveW - 4;
+            const metaSummary = `선택 조건: ${conditionLabel}   |   출력 날짜: ${printDate}   |   총 문항 수: ${total}문항`;
+
+            doc.setTextColor(17, 24, 39);
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+            doc.setFontSize(8);
+            const metaLines = splitPdfMultilineText(doc, metaSummary, metaLeftMaxW);
+            const metaLH = pdfLineHeightMm(8, 1.42);
+            metaLines.forEach((line, i) => {
+                doc.text(line, MARGIN_L, y + i * metaLH, { baseline: 'top' });
+            });
+
+            // 우측 이름 / 점수 기입란
+            const rightStartX = PAGE_W - MARGIN_R - rightReserveW;
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(8);
+            doc.setTextColor(17, 24, 39);
+            const nameLabel = '이름:';
+            doc.text(nameLabel, rightStartX, y, { baseline: 'top' });
+            const nameLineX1 = rightStartX + doc.getTextWidth(nameLabel) + 1.5;
+            const nameLineX2 = nameLineX1 + 21;
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.28);
+            doc.line(nameLineX1, y + 3.2, nameLineX2, y + 3.2);
+
+            const scoreLabel = '점수:';
+            const scoreStartX = nameLineX2 + 4;
+            doc.text(scoreLabel, scoreStartX, y, { baseline: 'top' });
+            const scoreLineX1 = scoreStartX + doc.getTextWidth(scoreLabel) + 1.5;
+            const scoreLineX2 = scoreLineX1 + 11;
+            doc.line(scoreLineX1, y + 3.2, scoreLineX2, y + 3.2);
+            doc.text(`/ ${total}`, scoreLineX2 + 1.2, y, { baseline: 'top' });
+
+            const metaBlockH = Math.max(metaLines.length * metaLH, 4.4);
+            y += metaBlockH + 2.0;
+
+            // 하단 굵은 구분선
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.55);
+            doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+
+            return y + 4.5;
+        }
+
+        function drawPdfTagPills(doc, x, y, maxWidth, { q, showTags, wrongCount = 0 }) {
+            const pills = [];
+            if (showTags) {
+                pills.push({
+                    text: `[${q.subject || '미분류'} | ${q.field || '일반'} | ${q.domain || '기본'}]`,
+                    isWrong: false
+                });
+            }
+            if (wrongCount > 0) {
+                pills.push({
+                    text: `오답 ${wrongCount}회`,
+                    isWrong: true
+                });
+            }
+            if (pills.length === 0) return 0;
+
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(7);
+            const pillH = 4.2;
+            const padX = 1.6;
+            const gapX = 1.6;
+            const gapY = 1.2;
+
+            let cx = x;
+            let cy = y;
+            let rowCount = 1;
+
+            for (const pill of pills) {
+                let text = sanitizePdfText(pill.text);
+                let textW = doc.getTextWidth(text);
+                if (textW + padX * 2 > maxWidth) {
+                    const wrapped = doc.splitTextToSize(text, maxWidth - padX * 2);
+                    text = wrapped[0] || text;
+                    textW = doc.getTextWidth(text);
+                }
+                const boxW = Math.min(textW + padX * 2, maxWidth);
+                if (cx > x && cx + boxW > x + maxWidth) {
+                    cx = x;
+                    cy += pillH + gapY;
+                    rowCount += 1;
+                }
+                if (pill.isWrong) {
+                    doc.setFillColor(229, 231, 235);
+                    doc.setDrawColor(17, 24, 39);
+                    doc.setTextColor(0, 0, 0);
+                } else {
+                    doc.setFillColor(249, 250, 251);
+                    doc.setDrawColor(107, 114, 128);
+                    doc.setTextColor(17, 24, 39);
+                }
+                doc.setLineWidth(0.2);
+                doc.roundedRect(cx, cy, boxW, pillH, 0.8, 0.8, 'FD');
+                doc.text(text, cx + padX, cy + 0.85, { baseline: 'top' });
+                cx += boxW + gapX;
+            }
+
+            return rowCount * pillH + (rowCount - 1) * gapY + 1.6;
+        }
+
+        function measurePdfTagPillsHeight(doc, maxWidth, { q, showTags, wrongCount = 0 }) {
+            const pills = [];
+            if (showTags) {
+                pills.push(`[${q.subject || '미분류'} | ${q.field || '일반'} | ${q.domain || '기본'}]`);
+            }
+            if (wrongCount > 0) {
+                pills.push(`오답 ${wrongCount}회`);
+            }
+            if (pills.length === 0) return 0;
+
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(7);
+            const pillH = 4.2;
+            const padX = 1.6;
+            const gapX = 1.6;
+            const gapY = 1.2;
+
+            let cx = 0;
+            let rowCount = 1;
+            for (const raw of pills) {
+                const boxW = Math.min(doc.getTextWidth(sanitizePdfText(raw)) + padX * 2, maxWidth);
+                if (cx > 0 && cx + boxW > maxWidth) {
+                    cx = 0;
+                    rowCount += 1;
+                }
+                cx += boxW + gapX;
+            }
+            return rowCount * pillH + (rowCount - 1) * gapY + 1.6;
+        }
+
+        function renderVectorExamPdf(doc, { items, conditionLabel, showTags, autoRenumber }) {
+            const PAGE_W = 210;
+            const MARGIN_L = 13;
+            const MARGIN_R = 13;
+            const MARGIN_T = 13;
+            const BOTTOM_Y = 282;
+            const CONTENT_W = PAGE_W - MARGIN_L - MARGIN_R; // 184mm
+            const COL_GAP = 12;
+            const COL_W = (CONTENT_W - COL_GAP) / 2; // 86mm
+            const COL_X = [MARGIN_L, MARGIN_L + COL_W + COL_GAP]; // 13mm, 111mm
+            const DIVIDER_X = MARGIN_L + COL_W + COL_GAP / 2; // 105mm
+
+            const STEM_FS = 8.8;
+            const STEM_LH = pdfLineHeightMm(STEM_FS, 1.48);
+            const OPT_FS = 8.4;
+            const OPT_LH = pdfLineHeightMm(OPT_FS, 1.45);
+            const OPT_INDENT = 4.8;
+
+            const drawColumnDivider = (topY) => {
+                doc.setDrawColor(156, 163, 175);
+                doc.setLineWidth(0.22);
+                doc.line(DIVIDER_X, topY, DIVIDER_X, BOTTOM_Y);
+            };
+
+            let colTopY = drawPdfVectorHeader(doc, { conditionLabel, format: 'exam', total: items.length });
+            let colIdx = 0;
+            let curY = colTopY;
+            drawColumnDivider(colTopY);
+
+            const advanceColumnOrPage = () => {
+                if (colIdx === 0) {
+                    colIdx = 1;
+                    curY = colTopY;
+                } else {
+                    doc.addPage();
+                    colTopY = MARGIN_T;
+                    colIdx = 0;
+                    curY = colTopY;
+                    drawColumnDivider(colTopY);
+                }
+            };
+
+            // 1) 좌우 2단 문항 배치
+            items.forEach((q, idx) => {
+                const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
+                const tagH = measurePdfTagPillsHeight(doc, COL_W, { q, showTags, wrongCount: 0 });
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(STEM_FS);
+                const stemLines = splitPdfMultilineText(doc, `${numLabel} ${q.q || ''}`, COL_W);
+                const stemH = stemLines.length * STEM_LH + 1.6;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(OPT_FS);
+                const parsedOpts = (q.opts || []).map((opt, oIdx) => {
+                    const circle = CIRCLE_NUMS[oIdx] || `${oIdx + 1})`;
+                    const lines = splitPdfMultilineText(doc, opt, COL_W - OPT_INDENT);
+                    return { circle, lines, h: lines.length * OPT_LH + 0.8 };
+                });
+                const optsH = parsedOpts.reduce((sum, o) => sum + o.h, 0);
+                const itemBottomPad = 4.0;
+                const totalH = tagH + stemH + optsH + itemBottomPad;
+
+                // 문항 단위로 컬럼/페이지 넘김 (지문·보기 잘림 방지)
+                if (curY + totalH > BOTTOM_Y && curY > colTopY) {
+                    advanceColumnOrPage();
+                }
+
+                // 단일 문항이 전체 컬럼 높이보다 길 경우 안전하게 줄 단위 넘김 처리
+                const ensureRoom = (neededH) => {
+                    if (curY + neededH > BOTTOM_Y) {
+                        advanceColumnOrPage();
+                    }
+                };
+
+                let x = COL_X[colIdx];
+                if (tagH > 0) {
+                    ensureRoom(tagH);
+                    x = COL_X[colIdx];
+                    drawPdfTagPills(doc, x, curY, COL_W, { q, showTags, wrongCount: 0 });
+                    curY += tagH;
+                }
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(STEM_FS);
+                doc.setTextColor(0, 0, 0);
+                for (const line of stemLines) {
+                    ensureRoom(STEM_LH);
+                    x = COL_X[colIdx];
+                    doc.text(line, x, curY, { baseline: 'top' });
+                    curY += STEM_LH;
+                }
+                curY += 1.4;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(OPT_FS);
+                doc.setTextColor(17, 24, 39);
+                for (const opt of parsedOpts) {
+                    ensureRoom(opt.h);
+                    x = COL_X[colIdx];
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.text(opt.circle, x + 0.8, curY, { baseline: 'top' });
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    opt.lines.forEach((line, li) => {
+                        doc.text(line, x + OPT_INDENT, curY + li * OPT_LH, { baseline: 'top' });
+                    });
+                    curY += opt.h;
+                }
+
+                // 문항 하단 얇은 구분선
+                curY += 1.2;
+                doc.setDrawColor(209, 213, 219);
+                doc.setLineWidth(0.16);
+                doc.line(COL_X[colIdx], curY, COL_X[colIdx] + COL_W, curY);
+                curY += 2.8;
+            });
+
+            // 2) 뒷장 정답표 및 상세 해설 분리 (새 페이지 시작)
+            doc.addPage();
+            let y = MARGIN_T;
+
+            // 정답표 헤더
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.7);
+            doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+            y += 2.4;
+
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(12);
+            doc.text('NURION 정답표 및 상세 해설', MARGIN_L, y, { baseline: 'top' });
+
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFontSize(8);
+            doc.setTextColor(55, 65, 81);
+            const subRight = sanitizePdfText(`${conditionLabel} · 총 ${items.length}문항`);
+            const maxSubW = 92;
+            const subShort = doc.splitTextToSize(subRight, maxSubW)[0] || subRight;
+            doc.text(subShort, PAGE_W - MARGIN_R, y + 1.4, { align: 'right', baseline: 'top' });
+
+            y += 7.2;
+            doc.setDrawColor(17, 24, 39);
+            doc.setLineWidth(0.4);
+            doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+            y += 4.2;
+
+            // 5열 정답표 그리드
+            const cols = 5;
+            const cellW = CONTENT_W / cols;
+            const cellH = 6.6;
+            const totalRows = Math.ceil(items.length / cols);
+
+            for (let r = 0; r < totalRows; r++) {
+                if (y + cellH > BOTTOM_Y) {
+                    doc.addPage();
+                    y = MARGIN_T;
+                }
+                for (let c = 0; c < cols; c++) {
+                    const idx = r * cols + c;
+                    if (idx >= items.length) break;
+                    const q = items[idx];
+                    const cx = MARGIN_L + c * cellW;
+                    const numShort = autoRenumber ? `${idx + 1}번` : getPrintQuestionNumber(q, idx, false);
+                    const ansCircle = CIRCLE_NUMS[q.ans] || `${Number(q.ans) + 1}`;
+
+                    doc.setDrawColor(17, 24, 39);
+                    doc.setLineWidth(0.24);
+                    doc.rect(cx, y, cellW, cellH, 'S');
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setFontSize(8);
+                    doc.setTextColor(55, 65, 81);
+                    doc.text(sanitizePdfText(numShort), cx + 2.2, y + 1.8, { baseline: 'top' });
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setFontSize(8.8);
+                    doc.setTextColor(0, 0, 0);
+                    doc.text(sanitizePdfText(ansCircle), cx + cellW - 2.2, y + 1.5, { align: 'right', baseline: 'top' });
+                }
+                y += cellH;
+            }
+
+            y += 5.5;
+
+            // 상세 해설 목록
+            const EXP_HEAD_FS = 8.6;
+            const EXP_HEAD_LH = pdfLineHeightMm(EXP_HEAD_FS, 1.45);
+            const EXP_BODY_FS = 8.3;
+            const EXP_BODY_LH = pdfLineHeightMm(EXP_BODY_FS, 1.48);
+
+            items.forEach((q, idx) => {
+                const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
+                const ansCircle = CIRCLE_NUMS[q.ans] || '';
+                const ansText = q.opts?.[q.ans] || '';
+                const tagSuffix = showTags
+                    ? `  [${q.subject || '미분류'} | ${q.field || '일반'} | ${q.domain || '기본'}]`
+                    : '';
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(EXP_HEAD_FS);
+                const headLines = splitPdfMultilineText(doc, `${numLabel} 정답: ${ansCircle} ${ansText}${tagSuffix}`, CONTENT_W);
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(EXP_BODY_FS);
+                const bodyLines = splitPdfMultilineText(doc, q.exp || '해설이 등록되지 않은 문항입니다.', CONTENT_W - 3);
+
+                const itemH = headLines.length * EXP_HEAD_LH + bodyLines.length * EXP_BODY_LH + 4.2;
+                if (y + itemH > BOTTOM_Y && y > MARGIN_T) {
+                    doc.addPage();
+                    y = MARGIN_T;
+                }
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(EXP_HEAD_FS);
+                doc.setTextColor(0, 0, 0);
+                for (const line of headLines) {
+                    if (y + EXP_HEAD_LH > BOTTOM_Y) {
+                        doc.addPage();
+                        y = MARGIN_T;
+                    }
+                    doc.text(line, MARGIN_L, y, { baseline: 'top' });
+                    y += EXP_HEAD_LH;
+                }
+                y += 0.7;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(EXP_BODY_FS);
+                doc.setTextColor(31, 41, 55);
+                for (const line of bodyLines) {
+                    if (y + EXP_BODY_LH > BOTTOM_Y) {
+                        doc.addPage();
+                        y = MARGIN_T;
+                    }
+                    doc.text(line, MARGIN_L + 3, y, { baseline: 'top' });
+                    y += EXP_BODY_LH;
+                }
+
+                y += 1.6;
+                doc.setDrawColor(209, 213, 219);
+                doc.setLineWidth(0.18);
+                doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+                y += 2.4;
+            });
+        }
+
+        function renderVectorStudyPdf(doc, { items, conditionLabel, showTags, autoRenumber }) {
+            const PAGE_W = 210;
+            const MARGIN_L = 13;
+            const MARGIN_R = 13;
+            const MARGIN_T = 13;
+            const BOTTOM_Y = 282;
+            const CONTENT_W = PAGE_W - MARGIN_L - MARGIN_R; // 184mm
+            const PAD_X = 4.2;
+            const PAD_Y = 3.5;
+            const INNER_W = CONTENT_W - PAD_X * 2; // 175.6mm
+            const OPT_INDENT = 5.4;
+
+            const STEM_FS = 9.2;
+            const STEM_LH = pdfLineHeightMm(STEM_FS, 1.48);
+            const OPT_FS = 8.7;
+            const OPT_LH = pdfLineHeightMm(OPT_FS, 1.46);
+            const BOX_FS = 8.3;
+            const BOX_LH = pdfLineHeightMm(BOX_FS, 1.48);
+            const BOX_PAD_X = 3.2;
+            const BOX_PAD_Y = 2.6;
+            const BOX_INNER_W = INNER_W - BOX_PAD_X * 2;
+
+            let y = drawPdfVectorHeader(doc, { conditionLabel, format: 'study', total: items.length });
+
+            items.forEach((q, idx) => {
+                const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
+                const wrongInfo = getChosenWrongInfo(q);
+                const ansCircle = CIRCLE_NUMS[q.ans] || '';
+                const ansText = q.opts?.[q.ans] || '';
+
+                const tagH = measurePdfTagPillsHeight(doc, INNER_W, {
+                    q,
+                    showTags,
+                    wrongCount: wrongInfo?.wrongCount || 0
+                });
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(STEM_FS);
+                const stemLines = splitPdfMultilineText(doc, `${numLabel} ${q.q || ''}`, INNER_W);
+                const stemH = stemLines.length * STEM_LH + 1.8;
+
+                const parsedOpts = (q.opts || []).map((opt, oIdx) => {
+                    const isRight = oIdx === q.ans;
+                    const isMyWrong = Boolean(wrongInfo && wrongInfo.origIdx === oIdx && !isRight);
+                    const suffix = isRight ? ' [정답]' : (isMyWrong ? ' [내 오답]' : '');
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, isRight ? 'bold' : 'normal');
+                    doc.setFontSize(OPT_FS);
+                    const lines = splitPdfMultilineText(doc, `${opt}${suffix}`, INNER_W - OPT_INDENT);
+                    return {
+                        circle: CIRCLE_NUMS[oIdx] || `${oIdx + 1})`,
+                        lines,
+                        isRight,
+                        isMyWrong,
+                        h: lines.length * OPT_LH + 0.9
+                    };
+                });
+                const optsH = parsedOpts.reduce((sum, o) => sum + o.h, 0);
+
+                // 하단 오답/정답/상세해설 박스 높이 측정
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(BOX_FS);
+                const wrongLineText = `[내가 선택한 오답] ${wrongInfo ? wrongInfo.text : '기록 없음'}`;
+                const wrongLines = splitPdfMultilineText(doc, wrongLineText, BOX_INNER_W);
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(BOX_FS);
+                const rightLineText = `[정답] ${ansCircle} ${ansText}`;
+                const rightLines = splitPdfMultilineText(doc, rightLineText, BOX_INNER_W);
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(BOX_FS);
+                const expLineText = `[상세 해설] ${q.exp || '해설이 등록되지 않은 문항입니다.'}`;
+                const expLines = splitPdfMultilineText(doc, expLineText, BOX_INNER_W);
+
+                const boxH = BOX_PAD_Y * 2
+                    + wrongLines.length * BOX_LH + 0.8
+                    + rightLines.length * BOX_LH + 2.2
+                    + expLines.length * BOX_LH;
+
+                const cardH = PAD_Y * 2 + tagH + stemH + optsH + 2.4 + boxH;
+                const pageCapacity = BOTTOM_Y - MARGIN_T;
+
+                if (y + cardH > BOTTOM_Y && y > MARGIN_T) {
+                    doc.addPage();
+                    y = MARGIN_T;
+                }
+
+                // 일반 카드(한 페이지 이내): 외곽 테두리 + 내부 박스 완전체 렌더링
+                if (cardH <= pageCapacity) {
+                    doc.setFillColor(255, 255, 255);
+                    doc.setDrawColor(156, 163, 175);
+                    doc.setLineWidth(0.26);
+                    doc.roundedRect(MARGIN_L, y, CONTENT_W, cardH, 1.6, 1.6, 'FD');
+
+                    let cy = y + PAD_Y;
+                    const ix = MARGIN_L + PAD_X;
+
+                    if (tagH > 0) {
+                        drawPdfTagPills(doc, ix, cy, INNER_W, {
+                            q,
+                            showTags,
+                            wrongCount: wrongInfo?.wrongCount || 0
+                        });
+                        cy += tagH;
+                    }
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setFontSize(STEM_FS);
+                    doc.setTextColor(0, 0, 0);
+                    for (const line of stemLines) {
+                        doc.text(line, ix, cy, { baseline: 'top' });
+                        cy += STEM_LH;
+                    }
+                    cy += 1.6;
+
+                    for (const opt of parsedOpts) {
+                        doc.setFont(PDF_KOREAN_FONT_FAMILY, opt.isRight ? 'bold' : 'normal');
+                        doc.setFontSize(OPT_FS);
+                        if (opt.isRight) {
+                            doc.setTextColor(0, 0, 0);
+                        } else if (opt.isMyWrong) {
+                            doc.setTextColor(75, 85, 99);
+                        } else {
+                            doc.setTextColor(17, 24, 39);
+                        }
+                        doc.text(opt.circle, ix + 1.0, cy, { baseline: 'top' });
+                        opt.lines.forEach((line, li) => {
+                            doc.text(line, ix + OPT_INDENT, cy + li * OPT_LH, { baseline: 'top' });
+                        });
+                        cy += opt.h;
+                    }
+
+                    cy += 2.2;
+
+                    // 오답/정답/해설 박스
+                    doc.setFillColor(249, 250, 251);
+                    doc.setDrawColor(55, 65, 81);
+                    doc.setLineWidth(0.25);
+                    doc.roundedRect(ix, cy, INNER_W, boxH, 1.2, 1.2, 'FD');
+
+                    let by = cy + BOX_PAD_Y;
+                    const bx = ix + BOX_PAD_X;
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    doc.setFontSize(BOX_FS);
+                    doc.setTextColor(55, 65, 81);
+                    for (const line of wrongLines) {
+                        doc.text(line, bx, by, { baseline: 'top' });
+                        by += BOX_LH;
+                    }
+                    by += 0.8;
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setFontSize(BOX_FS);
+                    doc.setTextColor(0, 0, 0);
+                    for (const line of rightLines) {
+                        doc.text(line, bx, by, { baseline: 'top' });
+                        by += BOX_LH;
+                    }
+
+                    by += 0.8;
+                    doc.setDrawColor(209, 213, 219);
+                    doc.setLineWidth(0.18);
+                    doc.line(bx, by, ix + INNER_W - BOX_PAD_X, by);
+                    by += 1.4;
+
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    doc.setFontSize(BOX_FS);
+                    doc.setTextColor(17, 24, 39);
+                    for (const line of expLines) {
+                        doc.text(line, bx, by, { baseline: 'top' });
+                        by += BOX_LH;
+                    }
+
+                    y += cardH + 4.2;
+                } else {
+                    // 초대형 문항/해설(1페이지 초과) 안전 분할 출력
+                    const ix = MARGIN_L + 2;
+                    const ensureSpace = (h) => {
+                        if (y + h > BOTTOM_Y) {
+                            doc.addPage();
+                            y = MARGIN_T;
+                        }
+                    };
+                    if (tagH > 0) {
+                        ensureSpace(tagH);
+                        drawPdfTagPills(doc, ix, y, INNER_W, {
+                            q,
+                            showTags,
+                            wrongCount: wrongInfo?.wrongCount || 0
+                        });
+                        y += tagH;
+                    }
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setFontSize(STEM_FS);
+                    doc.setTextColor(0, 0, 0);
+                    for (const line of stemLines) {
+                        ensureSpace(STEM_LH);
+                        doc.text(line, ix, y, { baseline: 'top' });
+                        y += STEM_LH;
+                    }
+                    y += 1.6;
+                    for (const opt of parsedOpts) {
+                        ensureSpace(opt.h);
+                        doc.setFont(PDF_KOREAN_FONT_FAMILY, opt.isRight ? 'bold' : 'normal');
+                        doc.setFontSize(OPT_FS);
+                        doc.setTextColor(opt.isRight ? 0 : 17, opt.isRight ? 0 : 24, opt.isRight ? 0 : 39);
+                        doc.text(opt.circle, ix + 1.0, y, { baseline: 'top' });
+                        opt.lines.forEach((line, li) => {
+                            doc.text(line, ix + OPT_INDENT, y + li * OPT_LH, { baseline: 'top' });
+                        });
+                        y += opt.h;
+                    }
+                    y += 2.0;
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    doc.setFontSize(BOX_FS);
+                    doc.setTextColor(55, 65, 81);
+                    for (const line of wrongLines) {
+                        ensureSpace(BOX_LH);
+                        doc.text(line, ix + 2, y, { baseline: 'top' });
+                        y += BOX_LH;
+                    }
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.setTextColor(0, 0, 0);
+                    for (const line of rightLines) {
+                        ensureSpace(BOX_LH);
+                        doc.text(line, ix + 2, y, { baseline: 'top' });
+                        y += BOX_LH;
+                    }
+                    y += 1.0;
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    doc.setTextColor(17, 24, 39);
+                    for (const line of expLines) {
+                        ensureSpace(BOX_LH);
+                        doc.text(line, ix + 2, y, { baseline: 'top' });
+                        y += BOX_LH;
+                    }
+                    y += 2.4;
+                    doc.setDrawColor(156, 163, 175);
+                    doc.setLineWidth(0.25);
+                    doc.line(MARGIN_L, y, PAGE_W - MARGIN_R, y);
+                    y += 4.2;
+                }
+            });
+        }
+
+        function renderVectorWorkbookPdf(doc, { items, conditionLabel, showTags, autoRenumber }) {
+            const PAGE_W = 210;
+            const MARGIN_L = 13;
+            const MARGIN_R = 13;
+            const MARGIN_T = 13;
+            const BOTTOM_Y = 282;
+            const CONTENT_W = PAGE_W - MARGIN_L - MARGIN_R; // 184mm
+            const PAD_X = 4.2;
+            const PAD_Y = 3.5;
+            const INNER_W = CONTENT_W - PAD_X * 2; // 175.6mm
+            const OPT_INDENT = 5.4;
+
+            const STEM_FS = 9.2;
+            const STEM_LH = pdfLineHeightMm(STEM_FS, 1.48);
+            const OPT_FS = 8.7;
+            const OPT_LH = pdfLineHeightMm(OPT_FS, 1.46);
+            const NOTE_LABEL_FS = 7.6;
+            const NOTE_LINE_COUNT = 4;
+            const NOTE_LINE_GAP = 7.5;
+            const NOTE_SECTION_H = 2.4 + 4.4 + NOTE_LINE_COUNT * NOTE_LINE_GAP;
+
+            let y = drawPdfVectorHeader(doc, { conditionLabel, format: 'workbook', total: items.length });
+
+            items.forEach((q, idx) => {
+                const numLabel = getPrintQuestionNumber(q, idx, autoRenumber);
+                const tagH = measurePdfTagPillsHeight(doc, INNER_W, { q, showTags, wrongCount: 0 });
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(STEM_FS);
+                const stemLines = splitPdfMultilineText(doc, `${numLabel} ${q.q || ''}`, INNER_W);
+                const stemH = stemLines.length * STEM_LH + 1.8;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(OPT_FS);
+                const parsedOpts = (q.opts || []).map((opt, oIdx) => {
+                    const lines = splitPdfMultilineText(doc, opt, INNER_W - OPT_INDENT);
+                    return {
+                        circle: CIRCLE_NUMS[oIdx] || `${oIdx + 1})`,
+                        lines,
+                        h: lines.length * OPT_LH + 0.9
+                    };
+                });
+                const optsH = parsedOpts.reduce((sum, o) => sum + o.h, 0);
+                const cardH = PAD_Y * 2 + tagH + stemH + optsH + 2.2 + NOTE_SECTION_H;
+
+                if (y + cardH > BOTTOM_Y && y > MARGIN_T) {
+                    doc.addPage();
+                    y = MARGIN_T;
+                }
+
+                doc.setFillColor(255, 255, 255);
+                doc.setDrawColor(156, 163, 175);
+                doc.setLineWidth(0.26);
+                doc.roundedRect(MARGIN_L, y, CONTENT_W, cardH, 1.6, 1.6, 'FD');
+
+                let cy = y + PAD_Y;
+                const ix = MARGIN_L + PAD_X;
+
+                if (tagH > 0) {
+                    drawPdfTagPills(doc, ix, cy, INNER_W, { q, showTags, wrongCount: 0 });
+                    cy += tagH;
+                }
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(STEM_FS);
+                doc.setTextColor(0, 0, 0);
+                for (const line of stemLines) {
+                    doc.text(line, ix, cy, { baseline: 'top' });
+                    cy += STEM_LH;
+                }
+                cy += 1.6;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(OPT_FS);
+                doc.setTextColor(17, 24, 39);
+                for (const opt of parsedOpts) {
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                    doc.text(opt.circle, ix + 1.0, cy, { baseline: 'top' });
+                    doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                    opt.lines.forEach((line, li) => {
+                        doc.text(line, ix + OPT_INDENT, cy + li * OPT_LH, { baseline: 'top' });
+                    });
+                    cy += opt.h;
+                }
+
+                // 4줄 밑줄 필기 공간
+                cy += 2.2;
+                doc.setDrawColor(156, 163, 175);
+                doc.setLineWidth(0.18);
+                doc.line(ix, cy, ix + INNER_W, cy);
+                cy += 2.2;
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(NOTE_LABEL_FS);
+                doc.setTextColor(75, 85, 99);
+                doc.text('풀이 근거 및 핵심 개념 필기', ix, cy, { baseline: 'top' });
+                cy += 4.2;
+
+                doc.setDrawColor(156, 163, 175);
+                doc.setLineWidth(0.22);
+                for (let n = 1; n <= NOTE_LINE_COUNT; n++) {
+                    const lineY = cy + n * NOTE_LINE_GAP - 1.2;
+                    doc.line(ix, lineY, ix + INNER_W, lineY);
+                }
+
+                y += cardH + 4.2;
+            });
+        }
+
+        function addPdfPageFooters(doc) {
+            const totalPages = doc.getNumberOfPages();
+            for (let p = 1; p <= totalPages; p++) {
+                doc.setPage(p);
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+                doc.setFontSize(7.2);
+                doc.setTextColor(107, 114, 128);
+                doc.text('NURION 간호사 국가시험 맞춤 학습지', 13, 288.5, { baseline: 'top' });
+
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(7.6);
+                doc.setTextColor(55, 65, 81);
+                doc.text(`${p} / ${totalPages}`, 197, 288.3, { align: 'right', baseline: 'top' });
+            }
+        }
+
+        async function generateVectorPdfDocument({ items, conditionLabel, format, showTags, autoRenumber }) {
+            const jsPDFCtor = window.jspdf && window.jspdf.jsPDF;
+            if (typeof jsPDFCtor !== 'function') {
+                throw new Error('jsPDF 라이브러리를 불러오지 못했습니다.');
+            }
+
+            const fonts = await loadKoreanPdfFonts();
+            const doc = new jsPDFCtor({
+                unit: 'mm',
+                format: 'a4',
+                orientation: 'portrait',
+                compress: true
+            });
+
+            doc.addFileToVFS('NanumGothic-Regular.ttf', fonts.normal);
+            doc.addFont('NanumGothic-Regular.ttf', PDF_KOREAN_FONT_FAMILY, 'normal');
+            doc.addFileToVFS('NanumGothic-Bold.ttf', fonts.bold);
+            doc.addFont('NanumGothic-Bold.ttf', PDF_KOREAN_FONT_FAMILY, 'bold');
+            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
+
+            if (format === 'study') {
+                renderVectorStudyPdf(doc, { items, conditionLabel, showTags, autoRenumber });
+            } else if (format === 'workbook') {
+                renderVectorWorkbookPdf(doc, { items, conditionLabel, showTags, autoRenumber });
+            } else {
+                renderVectorExamPdf(doc, { items, conditionLabel, showTags, autoRenumber });
+            }
+
+            addPdfPageFooters(doc);
+            return doc;
+        }
 
         function formatPrintDateIso() {
             const d = new Date();
@@ -14355,8 +15286,8 @@
                 return;
             }
 
-            if (typeof window.html2pdf !== 'function') {
-                showToast('PDF 생성 라이브러리를 불러오지 못했습니다. 네트워크 연결을 확인 후 새로고침해 주세요.', 'error');
+            if (!(window.jspdf && typeof window.jspdf.jsPDF === 'function')) {
+                showToast('PDF 생성 라이브러리(jsPDF)를 불러오지 못했습니다. 네트워크 연결을 확인 후 새로고침해 주세요.', 'error');
                 return;
             }
 
@@ -14377,56 +15308,27 @@
             const dismissLoadingToast = showPdfLoadingToast('PDF 파일 생성 중... 잠시만 기다려 주세요');
 
             try {
-                if (document.fonts && document.fonts.ready) {
-                    await document.fonts.ready;
-                }
                 // 로딩 UI가 화면에 먼저 표시되도록 1프레임 양보
-                await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 60)));
+                await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 50)));
 
                 const filename = buildPdfFilename(targetType, format);
-                const pdfContainer = document.createElement('div');
-                pdfContainer.className = 'pdf-export-root';
-                pdfContainer.innerHTML = buildPrintSheetHtml({
+                const doc = await generateVectorPdfDocument({
                     items,
                     conditionLabel,
                     format,
                     showTags,
-                    autoRenumber,
-                    forPdf: true
+                    autoRenumber
                 });
 
-                const opt = {
-                    margin: [13, 12, 14, 12],
-                    filename,
-                    image: { type: 'jpeg', quality: 0.96 },
-                    html2canvas: {
-                        scale: items.length > 60 ? 1.5 : 2,
-                        useCORS: true,
-                        logging: false,
-                        backgroundColor: '#ffffff',
-                        scrollX: 0,
-                        scrollY: 0
-                    },
-                    jsPDF: {
-                        unit: 'mm',
-                        format: 'a4',
-                        orientation: 'portrait',
-                        compress: true
-                    },
-                    pagebreak: {
-                        mode: ['avoid-all', 'css', 'legacy']
-                    }
-                };
-
-                await window.html2pdf().set(opt).from(pdfContainer).save();
+                doc.save(filename);
 
                 dismissLoadingToast();
                 closePrintExportModal(true);
-                showToast(`PDF 파일(${filename})이 생성되어 다운로드되었습니다.`, 'success');
+                showToast(`텍스트 PDF 파일(${filename})이 생성되어 다운로드되었습니다.`, 'success');
             } catch (err) {
-                console.error('PDF generation failed:', err);
+                console.error('Vector PDF generation failed:', err);
                 dismissLoadingToast();
-                showToast('PDF 파일 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+                showToast('PDF 파일 생성 중 오류가 발생했습니다. 네트워크 연결을 확인 후 다시 시도해 주세요.', 'error');
             } finally {
                 isGeneratingPdf = false;
                 if (pdfBtn) {
