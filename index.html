@@ -492,6 +492,45 @@
         #q-text .nurion-hl:hover {
             background-color: #fde047;
         }
+        #stem-hl-toolbar {
+            z-index: 95;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+        #stem-hl-toolbar button {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+        #stem-hl-toolbar.hl-touch-bar {
+            padding: 0.375rem;
+            gap: 0.375rem;
+            border-radius: 0.875rem;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.32);
+        }
+        #stem-hl-toolbar.hl-touch-bar button {
+            min-height: 42px;
+            padding: 0.5rem 0.9375rem;
+            font-size: 0.84375rem;
+            border-radius: 0.625rem;
+        }
+        @media screen and (pointer: coarse) {
+            #stem-hl-toolbar {
+                padding: 0.375rem;
+                gap: 0.375rem;
+                border-radius: 0.875rem;
+                box-shadow: 0 12px 28px rgba(15, 23, 42, 0.32);
+            }
+            #stem-hl-toolbar button {
+                min-height: 42px;
+                padding: 0.5rem 0.9375rem;
+                font-size: 0.84375rem;
+                border-radius: 0.625rem;
+            }
+        }
         #ref-drawer-fab {
             position: fixed;
             right: 1.25rem;
@@ -501,7 +540,7 @@
         @media screen and (max-width: 767px) {
             #ref-drawer-fab {
                 right: 0.875rem;
-                bottom: calc(5.1rem + env(safe-area-inset-bottom));
+                bottom: calc(5.5rem + env(safe-area-inset-bottom));
             }
         }
         @media print {
@@ -653,7 +692,7 @@
                 padding-top: 1.25rem;
             }
             #quiz-play-card {
-                padding: 1.5rem 1.75rem;
+                padding: 1.5rem 1.75rem 5.25rem 1.75rem;
             }
             #edit-question-modal-body,
             #filter-manager-modal-body,
@@ -707,7 +746,12 @@
                 padding-top: 0.875rem;
                 padding-left: max(0.75rem, env(safe-area-inset-left));
                 padding-right: max(0.75rem, env(safe-area-inset-right));
-                padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+                padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+            }
+            #tab-wrong,
+            #tab-bank,
+            #tab-analytics {
+                padding-bottom: 4.5rem;
             }
 
             /* 모바일 필터 접기/펼치기 */
@@ -749,6 +793,10 @@
             #quiz-play-card {
                 padding: 1rem 1rem 0 1rem;
             }
+            /* 우측 하단 [📋 정상수치·공식] 플로팅 버튼이 3~5번 보기·× 소거 버튼을 가리지 않도록 충분한 하단 여백 확보 */
+            #quiz-play-card-body {
+                padding-bottom: 5.5rem;
+            }
             #q-text {
                 font-size: 1.03125rem;
                 line-height: 1.65;
@@ -777,7 +825,7 @@
                 position: sticky;
                 bottom: 0;
                 z-index: 25;
-                margin: 1.25rem -1rem 0 -1rem;
+                margin: 0 -1rem 0 -1rem;
                 padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)) 1rem;
                 background: rgba(255, 255, 255, 0.96);
                 -webkit-backdrop-filter: blur(12px);
@@ -1296,7 +1344,7 @@
     </div>
 
     <!-- 지문 형광펜 플로팅 툴바 -->
-    <div id="stem-hl-toolbar" class="hidden fixed z-[65] bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700/80 px-1.5 py-1 flex items-center gap-1 fade-in">
+    <div id="stem-hl-toolbar" class="hidden fixed z-[95] bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700/80 px-1.5 py-1 flex items-center gap-1 fade-in">
         <button id="hl-apply-btn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-300/20 hover:bg-amber-300/35 text-amber-200 text-xs font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap">
             <span>🟡 형광펜</span>
         </button>
@@ -1488,6 +1536,7 @@
 
             <!-- 퀴즈 진행 카드 -->
             <div id="quiz-play-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8">
+                <div id="quiz-play-card-body">
                 <!-- 상단 분류 배지 & 진행 현황 -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -1594,6 +1643,7 @@
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
                     </div>
+                </div>
                 </div>
 
                 <!-- 모바일 전용 하단 문제 이동 바 (PC/태블릿에서는 숨김) -->
@@ -13482,7 +13532,36 @@
             }
         }
 
+        function isTouchOrIosHighlightEnv() {
+            const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+            const isIosUa = /iPad|iPhone|iPod/i.test(ua);
+            const isIpadOsDesktopUa = typeof navigator !== 'undefined'
+                && navigator.platform === 'MacIntel'
+                && (navigator.maxTouchPoints || 0) > 1;
+            const isCoarsePointer = typeof window.matchMedia === 'function'
+                && window.matchMedia('(pointer: coarse)').matches;
+            return isIosUa || isIpadOsDesktopUa || isCoarsePointer;
+        }
+
+        function scheduleHighlightToolbarCheck(delayMs = null) {
+            if (highlightSelectionTimer) {
+                clearTimeout(highlightSelectionTimer);
+                highlightSelectionTimer = null;
+            }
+            const wait = typeof delayMs === 'number'
+                ? delayMs
+                : (isTouchOrIosHighlightEnv() ? 150 : 90);
+            highlightSelectionTimer = setTimeout(() => {
+                highlightSelectionTimer = null;
+                checkStemSelectionAndShowToolbar();
+            }, wait);
+        }
+
         function hideHighlightToolbar() {
+            if (highlightSelectionTimer) {
+                clearTimeout(highlightSelectionTimer);
+                highlightSelectionTimer = null;
+            }
             const bar = document.getElementById('stem-hl-toolbar');
             if (bar) bar.classList.add('hidden');
             pendingHighlightSelection = null;
@@ -13542,22 +13621,65 @@
                 return;
             }
 
+            let rect = range.getBoundingClientRect();
+            if ((!rect || (rect.width === 0 && rect.height === 0)) && typeof range.getClientRects === 'function') {
+                const rects = range.getClientRects();
+                if (rects && rects.length > 0) rect = rects[rects.length - 1];
+            }
+            if (!rect || (rect.width === 0 && rect.height === 0)) {
+                return;
+            }
+            if (rect.bottom < 0 || rect.top > window.innerHeight) {
+                hideHighlightToolbar();
+                return;
+            }
+
             pendingHighlightSelection = {
                 qid: qKey(q.id),
                 start: offsets.start,
                 end: offsets.end
             };
 
-            const rect = range.getBoundingClientRect();
+            const useTouchPlacement = isTouchOrIosHighlightEnv();
+            bar.classList.toggle('hl-touch-bar', useTouchPlacement);
             bar.classList.remove('hidden');
-            const barW = bar.offsetWidth || 168;
-            const barH = bar.offsetHeight || 38;
+
+            const barW = bar.offsetWidth || (useTouchPlacement ? 210 : 168);
+            const barH = bar.offsetHeight || (useTouchPlacement ? 54 : 38);
+            const sideMargin = 10;
             let left = rect.left + (rect.width / 2) - (barW / 2);
-            left = Math.max(10, Math.min(window.innerWidth - barW - 10, left));
-            let top = rect.top - barH - 10;
-            if (top < 12) {
-                top = Math.min(window.innerHeight - barH - 12, rect.bottom + 10);
+            left = Math.max(sideMargin, Math.min(window.innerWidth - barW - sideMargin, left));
+
+            let top;
+            if (useTouchPlacement) {
+                // iOS/iPadOS 및 터치 기기: 기본 시스템 말풍선(위쪽)과 분리되도록 선택 영역 아래쪽(+18px)에 배치
+                const headerEl = document.getElementById('app-header');
+                const headerBottom = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom) : 0;
+                const mobileBottomBar = document.getElementById('mobile-quiz-bottom-bar');
+                const mobileBottomH = (mobileBottomBar && mobileBottomBar.offsetHeight > 0)
+                    ? mobileBottomBar.offsetHeight
+                    : 0;
+                const bottomLimit = window.innerHeight - Math.max(14, mobileBottomH + 10);
+                const preferredBelowTop = rect.bottom + 18;
+
+                if (preferredBelowTop + barH <= bottomLimit) {
+                    top = preferredBelowTop;
+                } else {
+                    // 화면 최하단 선택으로 아래 공간이 부족할 때만 문제 지문 영역 상단 바 위치에 안전 배치
+                    const stemRect = qTextEl.getBoundingClientRect();
+                    const stemTopAnchor = stemRect.top - barH - 12;
+                    const clearIosMenuTop = rect.top - barH - 68;
+                    const candidateTop = Math.min(stemTopAnchor, clearIosMenuTop);
+                    top = Math.max(headerBottom + 8, candidateTop);
+                }
+            } else {
+                // PC(pointer: fine): 기존처럼 선택 영역 위쪽에 깔끔하게 배치
+                top = rect.top - barH - 10;
+                if (top < 12) {
+                    top = Math.min(window.innerHeight - barH - 12, rect.bottom + 10);
+                }
             }
+
             bar.style.left = `${Math.round(left)}px`;
             bar.style.top = `${Math.round(top)}px`;
         }
@@ -20585,15 +20707,17 @@
             });
             document.getElementById('quiz-uncertain-btn')?.addEventListener('click', toggleQuizUncertain);
 
-            // 지문 핵심 키워드 형광펜 이벤트 (PC 드래그 + 모바일 터치 선택 + 클릭 해제)
+            // 지문 핵심 키워드 형광펜 이벤트 (PC 드래그 + 모바일/iOS 터치 선택 + 클릭 해제)
             const qTextEl = document.getElementById('q-text');
             if (qTextEl) {
                 qTextEl.addEventListener('mouseup', () => {
-                    setTimeout(checkStemSelectionAndShowToolbar, 15);
+                    if (!isTouchOrIosHighlightEnv()) {
+                        scheduleHighlightToolbarCheck(15);
+                    }
                 });
                 qTextEl.addEventListener('touchend', () => {
-                    setTimeout(checkStemSelectionAndShowToolbar, 80);
-                });
+                    scheduleHighlightToolbarCheck(150);
+                }, { passive: true });
                 qTextEl.addEventListener('click', (e) => {
                     const sel = window.getSelection();
                     if (sel && !sel.isCollapsed && sel.toString().trim()) return;
@@ -20605,19 +20729,38 @@
             }
             document.addEventListener('selectionchange', () => {
                 if (currentTab !== 'quiz' || appGateState !== 'approved') return;
-                if (highlightSelectionTimer) clearTimeout(highlightSelectionTimer);
-                highlightSelectionTimer = setTimeout(checkStemSelectionAndShowToolbar, 110);
+                scheduleHighlightToolbarCheck(isTouchOrIosHighlightEnv() ? 150 : 100);
             });
-            const hlApplyBtn = document.getElementById('hl-apply-btn');
-            const hlRemoveBtn = document.getElementById('hl-remove-btn');
-            if (hlApplyBtn) {
-                hlApplyBtn.addEventListener('mousedown', (e) => e.preventDefault());
-                hlApplyBtn.addEventListener('click', applyPendingStemHighlight);
-            }
-            if (hlRemoveBtn) {
-                hlRemoveBtn.addEventListener('mousedown', (e) => e.preventDefault());
-                hlRemoveBtn.addEventListener('click', removePendingStemHighlight);
-            }
+            window.addEventListener('scroll', () => {
+                const bar = document.getElementById('stem-hl-toolbar');
+                if (bar && !bar.classList.contains('hidden')) {
+                    scheduleHighlightToolbarCheck(isTouchOrIosHighlightEnv() ? 150 : 50);
+                }
+            }, { passive: true });
+            const bindHighlightToolbarBtn = (btn, handler) => {
+                if (!btn) return;
+                let lastTouchHandledAt = 0;
+                btn.addEventListener('mousedown', (e) => e.preventDefault());
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, { passive: false });
+                btn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    lastTouchHandledAt = Date.now();
+                    handler();
+                }, { passive: false });
+                btn.addEventListener('click', (e) => {
+                    if (Date.now() - lastTouchHandledAt < 500) {
+                        e.preventDefault();
+                        return;
+                    }
+                    handler();
+                });
+            };
+            bindHighlightToolbarBtn(document.getElementById('hl-apply-btn'), applyPendingStemHighlight);
+            bindHighlightToolbarBtn(document.getElementById('hl-remove-btn'), removePendingStemHighlight);
             document.getElementById('q-clear-hl-btn')?.addEventListener('click', clearCurrentStemHighlights);
             document.addEventListener('mousedown', (e) => {
                 const bar = document.getElementById('stem-hl-toolbar');
