@@ -77,7 +77,7 @@
         .ps-header-top {
             display: flex;
             justify-content: space-between;
-            align-items: flex-end;
+            align-items: center;
             gap: 6mm;
             padding-bottom: 2.5mm;
             border-bottom: 0.6pt solid #9ca3af;
@@ -94,7 +94,7 @@
             font-weight: 900;
             color: #000000;
             letter-spacing: -0.02em;
-            margin-top: 0.5mm;
+            margin-top: 0;
         }
         .ps-mode-badge {
             display: inline-block;
@@ -138,8 +138,11 @@
             display: inline-block;
             border-bottom: 0.8pt solid #111827;
             min-width: 24mm;
-            height: 3.5mm;
+            min-height: 3.5mm;
+            padding: 0 1.5mm;
+            text-align: center;
             vertical-align: baseline;
+            line-height: 1.2;
         }
         .ps-score-line {
             display: inline-block;
@@ -15737,6 +15740,22 @@
             return fontSizePt * 0.352778 * multiplier;
         }
 
+        function extractCleanPdfUserName(rawName) {
+            if (rawName === null || rawName === undefined) return '';
+            const trimmed = String(rawName).trim();
+            if (!trimmed) return '';
+            const tokens = trimmed.split(/\s+/).filter(Boolean);
+            return tokens.length > 0 ? tokens[tokens.length - 1] : '';
+        }
+
+        function getPdfUserDisplayName() {
+            const liveUser = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser) || null;
+            const rawName = (liveUser && (liveUser.displayName || liveUser.userName))
+                || (currentUser && (currentUser.displayName || currentUser.userName))
+                || '';
+            return extractCleanPdfUserName(rawName);
+        }
+
         function drawPdfVectorHeader(doc, { conditionLabel, format, total }) {
             const PAGE_W = 210;
             const MARGIN_L = 13;
@@ -15765,28 +15784,23 @@
             const badgeH = 6;
             const badgeX = PAGE_W - MARGIN_R - badgeW;
 
-            // 브랜드 & 메인 타이틀
-            doc.setTextColor(55, 65, 81);
-            doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
-            doc.setFontSize(7.2);
-            doc.text('NURION · National Nursing Licensing Exam Prep', MARGIN_L, y, { baseline: 'top' });
-
+            // 메인 타이틀
             doc.setTextColor(0, 0, 0);
             doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
             doc.setFontSize(14);
-            doc.text('NURION 간호사 국가시험 맞춤 학습지', MARGIN_L, y + 3.4, { baseline: 'top' });
+            doc.text('간호사 국가시험 맞춤 학습지', MARGIN_L, y + 0.6, { baseline: 'top' });
 
             // 우측 양식 배지 박스
             doc.setFillColor(243, 244, 246);
             doc.setDrawColor(17, 24, 39);
             doc.setLineWidth(0.32);
-            doc.roundedRect(badgeX, y + 2.4, badgeW, badgeH, 1, 1, 'FD');
+            doc.roundedRect(badgeX, y, badgeW, badgeH, 1, 1, 'FD');
             doc.setTextColor(0, 0, 0);
             doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
             doc.setFontSize(8);
-            doc.text(badgeText, badgeX + badgeW / 2, y + 4.0, { align: 'center', baseline: 'top' });
+            doc.text(badgeText, badgeX + badgeW / 2, y + 1.6, { align: 'center', baseline: 'top' });
 
-            y += 10.8;
+            y += 8.2;
 
             // 헤더 중단 얇은 구분선
             doc.setDrawColor(156, 163, 175);
@@ -15820,6 +15834,27 @@
             doc.setDrawColor(17, 24, 39);
             doc.setLineWidth(0.28);
             doc.line(nameLineX1, y + 3.2, nameLineX2, y + 3.2);
+
+            const displayUserName = sanitizePdfText(getPdfUserDisplayName());
+            if (displayUserName) {
+                const nameCenterX = (nameLineX1 + nameLineX2) / 2;
+                const maxNameW = (nameLineX2 - nameLineX1) - 1.2;
+                let nameFs = 8;
+                doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
+                doc.setFontSize(nameFs);
+                const measuredW = doc.getTextWidth(displayUserName);
+                if (measuredW > maxNameW && measuredW > 0) {
+                    nameFs = Math.max(6.2, 8 * (maxNameW / measuredW));
+                    doc.setFontSize(nameFs);
+                }
+                const fittedName = doc.getTextWidth(displayUserName) > maxNameW
+                    ? (doc.splitTextToSize(displayUserName, maxNameW)[0] || displayUserName)
+                    : displayUserName;
+                const nameYOffset = (8 - nameFs) * 0.18;
+                doc.setTextColor(17, 24, 39);
+                doc.text(fittedName, nameCenterX, y + nameYOffset, { align: 'center', baseline: 'top' });
+                doc.setFontSize(8);
+            }
 
             const scoreLabel = '점수:';
             const scoreStartX = nameLineX2 + 4;
@@ -16056,7 +16091,7 @@
             doc.setTextColor(0, 0, 0);
             doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
             doc.setFontSize(12);
-            doc.text('NURION 정답표 및 상세 해설', MARGIN_L, y, { baseline: 'top' });
+            doc.text('정답표 및 상세 해설', MARGIN_L, y, { baseline: 'top' });
 
             doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
             doc.setFontSize(8);
@@ -16528,7 +16563,7 @@
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'normal');
                 doc.setFontSize(7.2);
                 doc.setTextColor(107, 114, 128);
-                doc.text('NURION 간호사 국가시험 맞춤 학습지', 13, 288.5, { baseline: 'top' });
+                doc.text('간호사 국가시험 맞춤 학습지', 13, 288.5, { baseline: 'top' });
 
                 doc.setFont(PDF_KOREAN_FONT_FAMILY, 'bold');
                 doc.setFontSize(7.6);
@@ -16830,12 +16865,12 @@
                 workbook: { badge: '백지 복습 워크북형 (1단)', layoutClass: 'ps-layout-workbook' }
             }[format] || { badge: '실전 시험지형 (2단)', layoutClass: 'ps-layout-exam' };
 
+            const displayUserName = getPdfUserDisplayName();
             const headerHtml = `
                 <header class="ps-header">
                     <div class="ps-header-top">
                         <div>
-                            <div class="ps-brand">NURION · National Nursing Licensing Exam Prep</div>
-                            <div class="ps-title">NURION 간호사 국가시험 맞춤 학습지</div>
+                            <div class="ps-title">간호사 국가시험 맞춤 학습지</div>
                         </div>
                         <span class="ps-mode-badge">${escapeHtml(formatMeta.badge)}</span>
                     </div>
@@ -16846,7 +16881,7 @@
                             <span><span class="ps-meta-label">총 문항 수:</span>${total}문항</span>
                         </div>
                         <div class="ps-meta-right">
-                            <span>이름: <span class="ps-blank-line"></span></span>
+                            <span>이름: <span class="ps-blank-line">${escapeHtml(displayUserName)}</span></span>
                             <span>점수: <span class="ps-score-line"></span> / ${total}</span>
                         </div>
                     </div>
@@ -16938,7 +16973,7 @@
                         ${examBodyHtml}
                         <section class="ps-answer-section">
                             <div class="ps-answer-title">
-                                <span>NURION 정답표 및 상세 해설</span>
+                                <span>정답표 및 상세 해설</span>
                                 <span style="font-size:8.5pt;font-weight:700;">${escapeHtml(conditionLabel)} · 총 ${total}문항</span>
                             </div>
                             <div class="ps-answer-grid">${answerCellsHtml}</div>
